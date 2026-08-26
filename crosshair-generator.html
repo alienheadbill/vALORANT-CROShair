@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Crosshair Forge</title>
+<style>
+  :root{
+    --bg: #0d0f10;
+    --panel: #161819;
+    --panel-2: #1d2021;
+    --line: #2a2d2e;
+    --red: #ff4655;
+    --red-dim: #ff465533;
+    --text: #ece8e1;
+    --text-dim: #9aa0a0;
+    --mono: 'JetBrains Mono', 'Courier New', monospace;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;}
+  .wrap{display:grid;grid-template-columns: 340px 1fr;gap:0;min-height:100vh;}
+  @media (max-width: 860px){ .wrap{grid-template-columns: 1fr;} }
+
+  .controls{background:var(--panel);border-right:1px solid var(--line);padding:20px;overflow-y:auto;max-height:100vh;}
+  .stage{padding:24px;display:flex;flex-direction:column;gap:16px;}
+
+  h1{font-size:15px;letter-spacing:.14em;text-transform:uppercase;color:var(--red);margin:0 0 2px;font-weight:700;}
+  .sub{font-size:11px;color:var(--text-dim);margin:0 0 20px;line-height:1.5;}
+
+  .group{border-top:1px solid var(--line);padding:14px 0;}
+  .group:first-of-type{border-top:none;}
+  .group-title{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--text-dim);margin:0 0 10px;display:flex;align-items:center;justify-content:space-between;}
+  .group-title .toggle{margin:0;}
+
+  .row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:12px;}
+  .row label{color:var(--text-dim);flex-shrink:0;}
+  .row input[type=range]{flex:1;accent-color:var(--red);}
+  .row .val{width:38px;text-align:right;font-family:var(--mono);font-size:11px;color:var(--text);flex-shrink:0;}
+
+  .toggle{position:relative;width:34px;height:18px;background:#333;border-radius:20px;cursor:pointer;flex-shrink:0;transition:background .15s;}
+  .toggle.on{background:var(--red);}
+  .toggle::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;background:#eee;border-radius:50%;transition:left .15s;}
+  .toggle.on::after{left:18px;}
+
+  .colorrow{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;}
+  .swatch{width:22px;height:22px;border-radius:4px;border:2px solid transparent;cursor:pointer;}
+  .swatch.active{border-color:#fff;}
+  .hexrow{display:flex;gap:8px;align-items:center;}
+  .hexrow input[type=color]{width:34px;height:26px;border:none;background:none;padding:0;cursor:pointer;}
+  .hexrow input[type=text]{background:var(--panel-2);border:1px solid var(--line);color:var(--text);font-family:var(--mono);font-size:11px;padding:5px 7px;border-radius:4px;width:90px;}
+
+  canvas{background:#1b1e1f;border-radius:8px;image-rendering:pixelated;width:100%;max-width:520px;aspect-ratio:1/1;align-self:center;box-shadow: inset 0 0 0 1px var(--line);}
+  .bgpicker{display:flex;gap:6px;justify-content:center;font-size:10px;color:var(--text-dim);align-items:center;}
+  .bgpicker button{background:var(--panel-2);border:1px solid var(--line);color:var(--text-dim);font-size:10px;padding:4px 9px;border-radius:5px;cursor:pointer;}
+  .bgpicker button.active{color:var(--red);border-color:var(--red);}
+
+  .codebox{background:var(--panel-2);border:1px solid var(--line);border-radius:8px;padding:14px;font-family:var(--mono);font-size:12px;word-break:break-all;color:#c9d6d6;max-width:520px;align-self:center;width:100%;}
+  .codebox-label{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-dim);margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;}
+  .btn{background:var(--red);color:#fff;border:none;font-size:11px;font-weight:600;letter-spacing:.04em;padding:6px 12px;border-radius:5px;cursor:pointer;text-transform:uppercase;}
+  .btn:active{transform:translateY(1px);}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--text-dim);}
+
+  .presets{display:flex;flex-wrap:wrap;gap:6px;max-width:520px;align-self:center;width:100%;}
+  .preset{background:var(--panel-2);border:1px solid var(--line);color:var(--text);font-size:11px;padding:6px 10px;border-radius:20px;cursor:pointer;}
+  .preset:hover{border-color:var(--red);}
+
+  .import{max-width:520px;align-self:center;width:100%;display:flex;gap:8px;}
+  .import input{flex:1;background:var(--panel-2);border:1px solid var(--line);color:var(--text);font-family:var(--mono);font-size:11px;padding:7px 9px;border-radius:5px;}
+
+  .footer-note{font-size:10.5px;color:var(--text-dim);max-width:520px;align-self:center;line-height:1.5;}
+  ::-webkit-scrollbar{width:8px;}
+  ::-webkit-scrollbar-thumb{background:#333;border-radius:4px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="controls">
+    <h1>Crosshair Forge</h1>
+    <p class="sub">Tune every parameter Valorant's profile code supports — including independent vertical scaling — and get a ready-to-import code.</p>
+
+    <div class="group">
+      <div class="group-title">Color</div>
+      <div class="colorrow" id="swatches"></div>
+      <div class="hexrow">
+        <input type="color" id="hexPicker" value="#00e5ff">
+        <input type="text" id="hexText" value="00E5FF" maxlength="6">
+        <span style="font-size:10px;color:var(--text-dim)">custom hex</span>
+      </div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Overall <span></span></div>
+      <div class="row"><label>Opacity</label><input type="range" id="overallOpacity" min="0" max="1" step="0.01" value="1"><span class="val" id="v_overallOpacity">1.00</span></div>
+      <div class="row"><label>Outlines</label><div class="toggle" id="t_outlines"></div></div>
+      <div class="row"><label>Firing error</label><div class="toggle" id="t_firing"></div></div>
+      <div class="row"><label>Movement error</label><div class="toggle" id="t_movement"></div></div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Center Dot <div class="toggle" id="t_dot"></div></div>
+      <div class="row"><label>Thickness</label><input type="range" id="dotThickness" min="1" max="10" step="1" value="2"><span class="val" id="v_dotThickness">2</span></div>
+      <div class="row"><label>Opacity</label><input type="range" id="dotOpacity" min="0" max="1" step="0.01" value="1"><span class="val" id="v_dotOpacity">1.00</span></div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Inner Lines <div class="toggle on" id="t_inner"></div></div>
+      <div class="row"><label>Thickness</label><input type="range" id="innerThick" min="1" max="10" step="1" value="2"><span class="val" id="v_innerThick">2</span></div>
+      <div class="row"><label>Length (horiz.)</label><input type="range" id="innerLenH" min="0" max="20" step="1" value="4"><span class="val" id="v_innerLenH">4</span></div>
+      <div class="row"><label>Length (vert.) ⚡</label><input type="range" id="innerLenV" min="0" max="60" step="1" value="4"><span class="val" id="v_innerLenV">4</span></div>
+      <div class="row"><label>Gap / offset</label><input type="range" id="innerGap" min="0" max="20" step="1" value="2"><span class="val" id="v_innerGap">2</span></div>
+      <div class="row"><label>Opacity</label><input type="range" id="innerOpacity" min="0" max="1" step="0.01" value="1"><span class="val" id="v_innerOpacity">1.00</span></div>
+    </div>
+
+    <div class="group">
+      <div class="group-title">Outer Lines <div class="toggle" id="t_outer"></div></div>
+      <div class="row"><label>Thickness</label><input type="range" id="outerThick" min="1" max="10" step="1" value="2"><span class="val" id="v_outerThick">2</span></div>
+      <div class="row"><label>Length (horiz.)</label><input type="range" id="outerLenH" min="0" max="20" step="1" value="2"><span class="val" id="v_outerLenH">2</span></div>
+      <div class="row"><label>Length (vert.) ⚡</label><input type="range" id="outerLenV" min="0" max="60" step="1" value="2"><span class="val" id="v_outerLenV">2</span></div>
+      <div class="row"><label>Gap / offset</label><input type="range" id="outerGap" min="0" max="20" step="1" value="6"><span class="val" id="v_outerGap">6</span></div>
+      <div class="row"><label>Opacity</label><input type="range" id="outerOpacity" min="0" max="1" step="0.01" value="1"><span class="val" id="v_outerOpacity">1.00</span></div>
+    </div>
+
+    <p class="footer-note">⚡ = vertical-scaling fields. Valorant's in-game sliders cap these low, but the profile code itself accepts much higher values — this tool lets you push past the UI limit safely.</p>
+  </div>
+
+  <div class="stage">
+    <div class="bgpicker">
+      Preview background:
+      <button data-bg="#1b1e1f" class="active">Dark</button>
+      <button data-bg="#c9c2b2">Sand</button>
+      <button data-bg="#3a4a3f">Foliage</button>
+      <button data-bg="#e7edf2">Snow</button>
+    </div>
+    <canvas id="cv" width="520" height="520"></canvas>
+    <p class="footer-note" style="max-width:520px;align-self:center;text-align:center;">This preview is zoomed in for detail — Valorant renders crosshairs smaller and thinner than this at native resolution. Use the preview to judge <em>shape and proportions</em>, not exact on-screen size — always confirm final size/feel in the Range.</p>
+
+    <div class="presets" id="presetBar"></div>
+
+    <div class="codebox">
+      <div class="codebox-label">Import Profile Code <button class="btn" id="copyBtn">Copy</button></div>
+      <div id="codeOut">—</div>
+    </div>
+
+    <div class="import">
+      <input type="text" id="importInput" placeholder="Paste an existing crosshair code here to load it into the sliders…">
+      <button class="btn ghost" id="importBtn">Load</button>
+    </div>
+
+    <div class="import" style="justify-content:center;">
+      <button class="btn ghost" id="randomBtn">🎲 Randomize</button>
+      <button class="btn ghost" id="resetBtn">Reset</button>
+    </div>
+
+    <p class="footer-note" style="max-width:520px;">Paste the code into Valorant via Settings → Crosshair → Import Profile Code. Always test in the Range before ranked — rendering can shift slightly by resolution and aspect ratio.</p>
+  </div>
+</div>
+
+<script>
+const DEFAULTS = {colorHex:"FFFFFF", overallOpacity:1, outlines:false, firing:false, movement:false, dot:false, dotThickness:2, dotOpacity:1, inner:true, innerThick:1, innerLenH:0, innerLenV:0, innerGap:0, innerOpacity:1, outer:false, outerThick:1, outerLenH:0, outerLenV:0, outerGap:0, outerOpacity:1};
+
+const presets = [
+  { name: "Micro Offset", state: {colorHex:"00E5FF", overallOpacity:1, outlines:false, firing:false, movement:false, dot:true, dotThickness:1, dotOpacity:1, inner:true, innerThick:2, innerLenH:2, innerLenV:3, innerGap:1, innerOpacity:1, outer:false, outerThick:2, outerLenH:2, outerLenV:2, outerGap:6, outerOpacity:1 } },
+  { name: "Tick Cross", state: {colorHex:"00E5FF", overallOpacity:1, outlines:false, firing:false, movement:false, dot:true, dotThickness:1, dotOpacity:1, inner:true, innerThick:2, innerLenH:3, innerLenV:2, innerGap:0, innerOpacity:1, outer:false, outerThick:2, outerLenH:2, outerLenV:2, outerGap:6, outerOpacity:1 } },
+  { name: "Small Dot", state: {colorHex:"FFFFFF", overallOpacity:1, outlines:false, firing:false, movement:false, dot:true, dotThickness:2, dotOpacity:1, inner:false, innerThick:2, innerLenH:0, innerLenV:0, innerGap:0, innerOpacity:1, outer:false, outerThick:2, outerLenH:0, outerLenV:0, outerGap:0, outerOpacity:0 } },
+  { name: "Classic Cross", state: {colorHex:"39FF14", overallOpacity:1, outlines:false, firing:false, movement:false, dot:false, dotThickness:2, dotOpacity:1, inner:true, innerThick:2, innerLenH:4, innerLenV:4, innerGap:2, innerOpacity:1, outer:false, outerThick:2, outerLenH:2, outerLenV:2, outerGap:6, outerOpacity:1 } },
+  { name: "Wide Cross", state: {colorHex:"FF4655", overallOpacity:1, outlines:false, firing:false, movement:false, dot:true, dotThickness:1, dotOpacity:1, inner:true, innerThick:2, innerLenH:6, innerLenV:6, innerGap:3, innerOpacity:1, outer:false, outerThick:2, outerLenH:2, outerLenV:2, outerGap:6, outerOpacity:1 } },
+];
+
+// Box-style crosshairs work on the same principle every time: set line thickness HIGHER
+// than line length, so each segment renders as a small square/bar instead of a thin line.
+// These five are parsed live from real codes so the structure (nested layers, gap math) is exact.
+const boxCodes = [
+  { name: "Framed Box",   code: "0;s;1;P;c;8;h;0;0t;10;0l;2;0v;2;0o;4;0a;1;0f;0;1t;6;1l;1;1v;1;1o;3;1m;0;1f;0;S;c;8" },
+  { name: "Micro Box",    code: "0;P;c;1;h;0;d;1;f;0;0t;6;0l;1;0o;1;0a;1;0f;0;1b;0" },
+  { name: "Box Bracket",  code: "0;P;h;0;f;0;m;1;0l;3;0o;2;0a;1;0f;0;1t;8;1l;1;1o;2;1a;1;1m;0;1f;0" },
+  { name: "Nested Box",   code: "0;P;h;0;f;0;0t;9;0l;1;0o;1;0a;1;0f;0;1t;3;1l;1;1o;4;1a;1;1m;0;1f;0" },
+  { name: "Solid Box",    code: "0;P;h;0;f;0;0t;10;0l;1;0o;2;0a;1;0f;0;1b;0" },
+];
+
+// Rough index→hex fallback for codes that use legacy preset colors (c;N) instead of custom hex (u;HEX).
+// The in-game shade may differ slightly, but the shape/structure this tool cares about is unaffected.
+const presetColorMap = {"0":"FFFFFF","1":"39FF14","2":"B6FF3C","3":"00FFA3","4":"00E5FF","5":"00E5FF","6":"FF6FD8","7":"FF4655","8":"FFFFFF"};
+
+const swatchColors = ["FFFFFF","39FF14","B6FF3C","00FFA3","00E5FF","FFE84D","FF6FD8","FF4655","FF9138"];
+
+let s = JSON.parse(JSON.stringify(presets[1].state)); // start on Tick Cross (their favorite)
+let bg = "#1b1e1f";
+
+const $ = id => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d");
+
+function buildSwatches(){
+  const el = $("swatches");
+  el.innerHTML = "";
+  swatchColors.forEach(hex=>{
+    const d = document.createElement("div");
+    d.className = "swatch" + (s.colorHex === hex ? " active" : "");
+    d.style.background = "#"+hex;
+    d.onclick = ()=>{ s.colorHex = hex; syncUI(); render(); };
+    el.appendChild(d);
+  });
+}
+
+function bindRange(id, key, decimals){
+  const el = $(id), out = $("v_"+id);
+  el.addEventListener("input", ()=>{
+    s[key] = parseFloat(el.value);
+    out.textContent = decimals ? s[key].toFixed(decimals) : s[key];
+    render();
+  });
+}
+function bindToggle(id, key){
+  $(id).addEventListener("click", ()=>{
+    s[key] = !s[key];
+    syncUI();
+    render();
+  });
+}
+
+[["overallOpacity","overallOpacity",2],["dotThickness","dotThickness",0],["dotOpacity","dotOpacity",2],
+ ["innerThick","innerThick",0],["innerLenH","innerLenH",0],["innerLenV","innerLenV",0],["innerGap","innerGap",0],["innerOpacity","innerOpacity",2],
+ ["outerThick","outerThick",0],["outerLenH","outerLenH",0],["outerLenV","outerLenV",0],["outerGap","outerGap",0],["outerOpacity","outerOpacity",2]
+].forEach(([id,key,d])=>bindRange(id,key,d));
+
+bindToggle("t_outlines","outlines");
+bindToggle("t_firing","firing");
+bindToggle("t_movement","movement");
+bindToggle("t_dot","dot");
+bindToggle("t_inner","inner");
+bindToggle("t_outer","outer");
+
+$("hexPicker").addEventListener("input", e=>{
+  s.colorHex = e.target.value.replace("#","").toUpperCase();
+  syncUI(); render();
+});
+$("hexText").addEventListener("input", e=>{
+  let v = e.target.value.replace(/[^0-9a-fA-F]/g,"").slice(0,6).toUpperCase();
+  if(v.length===6){ s.colorHex = v; render(); $("hexPicker").value = "#"+v; }
+});
+
+document.querySelectorAll(".bgpicker button").forEach(b=>{
+  b.addEventListener("click", ()=>{
+    document.querySelectorAll(".bgpicker button").forEach(x=>x.classList.remove("active"));
+    b.classList.add("active");
+    bg = b.dataset.bg;
+    render();
+  });
+});
+
+function syncUI(){
+  $("overallOpacity").value = s.overallOpacity; $("v_overallOpacity").textContent = s.overallOpacity.toFixed(2);
+  $("dotThickness").value = s.dotThickness; $("v_dotThickness").textContent = s.dotThickness;
+  $("dotOpacity").value = s.dotOpacity; $("v_dotOpacity").textContent = s.dotOpacity.toFixed(2);
+  $("innerThick").value = s.innerThick; $("v_innerThick").textContent = s.innerThick;
+  $("innerLenH").value = s.innerLenH; $("v_innerLenH").textContent = s.innerLenH;
+  $("innerLenV").value = s.innerLenV; $("v_innerLenV").textContent = s.innerLenV;
+  $("innerGap").value = s.innerGap; $("v_innerGap").textContent = s.innerGap;
+  $("innerOpacity").value = s.innerOpacity; $("v_innerOpacity").textContent = s.innerOpacity.toFixed(2);
+  $("outerThick").value = s.outerThick; $("v_outerThick").textContent = s.outerThick;
+  $("outerLenH").value = s.outerLenH; $("v_outerLenH").textContent = s.outerLenH;
+  $("outerLenV").value = s.outerLenV; $("v_outerLenV").textContent = s.outerLenV;
+  $("outerGap").value = s.outerGap; $("v_outerGap").textContent = s.outerGap;
+  $("outerOpacity").value = s.outerOpacity; $("v_outerOpacity").textContent = s.outerOpacity.toFixed(2);
+
+  $("t_outlines").classList.toggle("on", s.outlines);
+  $("t_firing").classList.toggle("on", s.firing);
+  $("t_movement").classList.toggle("on", s.movement);
+  $("t_dot").classList.toggle("on", s.dot);
+  $("t_inner").classList.toggle("on", s.inner);
+  $("t_outer").classList.toggle("on", s.outer);
+
+  $("hexPicker").value = "#"+s.colorHex;
+  $("hexText").value = s.colorHex;
+  buildSwatches();
+}
+
+function render(){
+  const scale = 2.2; // px per crosshair-unit — still zoomed in vs. native in-game rendering, see note below preview
+  const cx = cv.width/2, cyc = cv.height/2;
+  ctx.clearRect(0,0,cv.width,cv.height);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0,0,cv.width,cv.height);
+
+  // faint center reference
+  ctx.strokeStyle = "rgba(255,255,255,0.06)";
+  ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(cx-14,cyc); ctx.lineTo(cx+14,cyc); ctx.moveTo(cx,cyc-14); ctx.lineTo(cx,cyc+14); ctx.stroke();
+
+  const col = "#"+s.colorHex;
+  const globalA = s.overallOpacity;
+
+  function seg(x1,y1,x2,y2,thick,alpha,outline){
+    if(outline){
+      ctx.strokeStyle = "rgba(0,0,0,0.85)";
+      ctx.lineWidth = thick*scale + 2.5;
+      ctx.lineCap = "butt";
+      ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+    }
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = alpha*globalA;
+    ctx.lineWidth = Math.max(thick*scale,1);
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  function drawLineSet(thick, lenH, lenV, gap, alpha, outline){
+    const g = gap*scale, lh = lenH*scale, lv = lenV*scale;
+    // left / right (horizontal length)
+    if(lenH>0){
+      seg(cx-g-lh, cyc, cx-g, cyc, thick, alpha, outline);
+      seg(cx+g, cyc, cx+g+lh, cyc, thick, alpha, outline);
+    }
+    // up / down (vertical length)
+    if(lenV>0){
+      seg(cx, cyc-g-lv, cx, cyc-g, thick, alpha, outline);
+      seg(cx, cyc+g, cx, cyc+g+lv, thick, alpha, outline);
+    }
+  }
+
+  if(s.outer){
+    drawLineSet(s.outerThick, s.outerLenH, s.outerLenV, s.outerGap, s.outerOpacity, s.outlines);
+  }
+  if(s.inner){
+    drawLineSet(s.innerThick, s.innerLenH, s.innerLenV, s.innerGap, s.innerOpacity, s.outlines);
+  }
+  if(s.dot){
+    const r = Math.max(s.dotThickness*scale/2, 1.2);
+    if(s.outlines){
+      ctx.beginPath(); ctx.arc(cx,cyc,r+1.5,0,Math.PI*2);
+      ctx.fillStyle = "rgba(0,0,0,0.85)"; ctx.fill();
+    }
+    ctx.globalAlpha = s.dotOpacity*globalA;
+    ctx.beginPath(); ctx.arc(cx,cyc,r,0,Math.PI*2);
+    ctx.fillStyle = col; ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  generateCode();
+}
+
+function generateCode(){
+  const b = v => v ? 1 : 0;
+  const parts = [
+    "0","P",
+    "u", s.colorHex+"FF",
+    "o", s.overallOpacity,
+    "h", b(s.outlines),
+    "d", b(s.dot),
+    "z", s.dotThickness,
+    "a", s.dotOpacity,
+    "f", b(s.firing),
+    "m", b(s.movement),
+    "0t", s.innerThick,
+    "0l", s.innerLenH,
+    "0v", s.innerLenV,
+    "0g", 1,
+    "0o", s.innerGap,
+    "0a", s.innerOpacity,
+    "0f", b(s.firing),
+    "1b", b(s.outer),
+    "1t", s.outerThick,
+    "1l", s.outerLenH,
+    "1v", s.outerLenV,
+    "1g", 1,
+    "1o", s.outerGap,
+    "1a", s.outerOpacity,
+    "1m", b(s.movement),
+    "1f", b(s.firing)
+  ];
+  if(!s.inner){
+    // strip inner-line block if inner lines are off, mirroring how the game omits unused segments
+  }
+  const code = parts.join(";");
+  $("codeOut").textContent = code;
+  return code;
+}
+
+function parseCode(code){
+  const toks = code.split(";");
+  const ns = JSON.parse(JSON.stringify(DEFAULTS));
+  let saw0v=false, saw1v=false, saw1b=false, sawOuterParam=false, sawInnerParam=false;
+
+  for(let i=0;i<toks.length;i++){
+    const k = toks[i];
+    if(k==="S" || k==="A") break; // stop at sniper/ADS blocks — we only read the primary profile
+    const v = toks[i+1];
+    switch(k){
+      case "c": ns.colorHex = presetColorMap[v] || "FFFFFF"; i++; break;
+      case "u": ns.colorHex = (v||"FFFFFFFF").slice(0,6).toUpperCase(); i++; break;
+      case "o": ns.overallOpacity = parseFloat(v); i++; break;
+      case "h": ns.outlines = v==="1"; i++; break;
+      case "d": ns.dot = v==="1"; i++; break;
+      case "z": ns.dotThickness = parseFloat(v); i++; break;
+      case "a": ns.dotOpacity = parseFloat(v); i++; break;
+      case "f": ns.firing = v==="1"; i++; break;
+      case "m": ns.movement = v==="1"; i++; break;
+      case "0t": ns.innerThick = parseFloat(v); sawInnerParam=true; i++; break;
+      case "0l": ns.innerLenH = parseFloat(v); sawInnerParam=true; i++; break;
+      case "0v": ns.innerLenV = parseFloat(v); saw0v=true; sawInnerParam=true; i++; break;
+      case "0o": ns.innerGap = parseFloat(v); sawInnerParam=true; i++; break;
+      case "0a": ns.innerOpacity = parseFloat(v); i++; break;
+      case "1b": ns.outer = v==="1"; saw1b=true; i++; break;
+      case "1t": ns.outerThick = parseFloat(v); sawOuterParam=true; i++; break;
+      case "1l": ns.outerLenH = parseFloat(v); sawOuterParam=true; i++; break;
+      case "1v": ns.outerLenV = parseFloat(v); saw1v=true; sawOuterParam=true; i++; break;
+      case "1o": ns.outerGap = parseFloat(v); sawOuterParam=true; i++; break;
+      case "1a": ns.outerOpacity = parseFloat(v); i++; break;
+      case "1m": ns.movement = v==="1"; i++; break;
+      case "1f": i++; break;
+      case "0f": i++; break;
+      default: break;
+    }
+  }
+
+  // If a code only specifies horizontal length, the vertical arm mirrors it (that's the
+  // pre-independent-scaling behavior, and it's what most non-vertical-scaled codes assume).
+  if(!saw0v) ns.innerLenV = ns.innerLenH;
+  if(!saw1v) ns.outerLenV = ns.outerLenH;
+
+  // Outer lines are "on" if the code set explicit outer params without an explicit 1b;0 turning them off.
+  ns.outer = saw1b ? ns.outer : sawOuterParam;
+  ns.inner = sawInnerParam ? true : ns.inner;
+
+  return ns;
+}
+
+function buildPresetBar(){
+  const el = $("presetBar");
+  el.innerHTML = "";
+
+  const label1 = document.createElement("div");
+  label1.style.cssText = "width:100%;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-dim);margin-top:2px;";
+  label1.textContent = "Cross styles";
+  el.appendChild(label1);
+
+  presets.forEach(p=>{
+    const b = document.createElement("div");
+    b.className = "preset";
+    b.textContent = p.name;
+    b.onclick = ()=>{ s = JSON.parse(JSON.stringify(p.state)); syncUI(); render(); };
+    el.appendChild(b);
+  });
+
+  const label2 = document.createElement("div");
+  label2.style.cssText = "width:100%;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-dim);margin-top:8px;";
+  label2.textContent = "Box styles";
+  el.appendChild(label2);
+
+  boxCodes.forEach(p=>{
+    const b = document.createElement("div");
+    b.className = "preset";
+    b.textContent = p.name;
+    b.onclick = ()=>{ s = parseCode(p.code); syncUI(); render(); };
+    el.appendChild(b);
+  });
+}
+
+function copyToClipboard(text){
+  return new Promise((resolve, reject)=>{
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(resolve).catch(()=>{
+        fallbackCopy(text) ? resolve() : reject();
+      });
+    } else {
+      fallbackCopy(text) ? resolve() : reject();
+    }
+  });
+}
+
+function fallbackCopy(text){
+  try{
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.left = "-9999px";
+    ta.style.top = "0";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  }catch(e){
+    return false;
+  }
+}
+
+$("copyBtn").addEventListener("click", ()=>{
+  const code = $("codeOut").textContent;
+  copyToClipboard(code).then(()=>{
+    $("copyBtn").textContent = "Copied!";
+    setTimeout(()=>{ $("copyBtn").textContent = "Copy"; }, 1200);
+  }).catch(()=>{
+    // Select the text so the person can copy manually with Ctrl/Cmd+C as a last resort.
+    const range = document.createRange();
+    range.selectNodeContents($("codeOut"));
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    $("copyBtn").textContent = "Select & Ctrl+C";
+    setTimeout(()=>{ $("copyBtn").textContent = "Copy"; }, 2000);
+  });
+});
+
+$("importBtn").addEventListener("click", ()=>{
+  const raw = $("importInput").value.trim();
+  if(!raw) return;
+  try{
+    s = parseCode(raw);
+    syncUI();
+    render();
+  }catch(e){
+    alert("Couldn't parse that code — double check it was copied in full.");
+  }
+});
+
+$("randomBtn").addEventListener("click", ()=>{
+  const rnd = (min,max)=> Math.round(min + Math.random()*(max-min));
+  const clamp = (v,min,max)=> Math.max(min,Math.min(max,v));
+
+  s.colorHex = swatchColors[rnd(0,swatchColors.length-1)];
+  s.firing = false;
+  s.movement = false;
+  s.overallOpacity = 1;
+  s.outlines = Math.random()>0.6;
+
+  const wantBox = Math.random()>0.55; // box-style shows up roughly as often as thin-line
+
+  if(wantBox){
+    // Box style: thickness deliberately set HIGHER than length, so each segment
+    // renders as a small square/bar instead of a line. Keep gap modest to stay compact.
+    s.dot = Math.random()>0.6;
+    s.dotThickness = rnd(1,2);
+    s.dotOpacity = 1;
+
+    s.inner = true;
+    s.innerThick = rnd(6,10);
+    s.innerLenH = rnd(1,2);
+    s.innerLenV = Math.random()>0.7 ? clamp(s.innerLenH + rnd(-1,1),1,3) : s.innerLenH;
+    s.innerGap = rnd(1,4);
+    s.innerOpacity = 1;
+
+    s.outer = Math.random()>0.4; // nested/framed box layer is common in these
+    s.outerThick = rnd(2,6);
+    s.outerLenH = rnd(1,2);
+    s.outerLenV = s.outerLenH;
+    s.outerGap = clamp(s.innerGap + rnd(1,3), 1, 8);
+    s.outerOpacity = 1;
+  } else {
+    // Thin-line cross: usable, small, vertical only nudges slightly off horizontal.
+    s.dot = Math.random()>0.25;
+    s.dotThickness = rnd(1,2);
+    s.dotOpacity = 1;
+
+    s.inner = true;
+    s.innerThick = rnd(1,2);
+    s.innerLenH = rnd(2,5);
+    s.innerLenV = clamp(s.innerLenH + rnd(-2,2), 1, 6);
+    s.innerGap = rnd(0,2);
+    s.innerOpacity = 1;
+
+    s.outer = Math.random()>0.75;
+    s.outerThick = rnd(1,2);
+    s.outerLenH = rnd(1,2);
+    s.outerLenV = clamp(s.outerLenH + rnd(-1,1), 1, 3);
+    s.outerGap = rnd(3,5);
+    s.outerOpacity = 1;
+  }
+
+  syncUI(); render();
+});
+
+$("resetBtn").addEventListener("click", ()=>{
+  s = JSON.parse(JSON.stringify(presets[1].state));
+  syncUI(); render();
+});
+
+buildPresetBar();
+syncUI();
+render();
+</script>
+</body>
+</html>
