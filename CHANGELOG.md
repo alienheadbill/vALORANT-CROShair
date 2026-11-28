@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1 — Outlines overlap like in game
+- The preview now draws every arm and the centre dot separately, outline then fill, in game order (outer → inner → dot; right → left → top → bottom). Later outlines cut seams into earlier pieces, matching what VALORANT shows on gapless plusses, boxes and dot + touching lines. Bill confirmed the model against the game. Previously all outlines were merged underneath, which hid the seams.
+- Generator scoring uses the pixels left after the seams, and frame recipes (boxes, targets, nested boxes, brackets) no longer get outlines, since in game the seams would cut the frame apart.
+- Generator spacing rules when outlines are on: inner offset ≥ 2 × outline thickness, and with a dot, offset ≥ dot/2 + outline + 1. Otherwise the roll drops its outlines. The Guide explains outline overlap. 56 tests, including exact pixel pictures of the seams.
+
 ## 1.2.0 — Smarter randomizer, deal-a-hand UI, real screenshots
 - **Shape recipes.** The randomizer now builds from 16 recipes instead of random slider values: dot, micro cross, dot cross, gapless plus, tall/wide cross, long lines, dashed cross, hollow box, framed dot, target, four squares, nested box, brackets, split bars, cross-in-a-box, and preset variants. Layered shapes that combine inner and outer lines are now common in Interesting mode.
 - **Pixel-based scoring.** Every crosshair is measured from the pixels the game draws: size, how much of the centre it covers, whether there's a clear aim point, contrast against bright/snow/foliage/dark/sky backdrops (outlines count), frames/holes, pieces, layers and split lengths. This gives a **Practical** and an **Interesting** score, the **Ranked-ready** and **Fun** badges, and plain-language reasons.

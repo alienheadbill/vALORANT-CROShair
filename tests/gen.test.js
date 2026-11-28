@@ -121,3 +121,29 @@ test('Advanced → Randomize compatibility (generate)', () => {
   for (let i = 0; i < 100; i++) assertGood(G.generate({}, r), 'generate');
   assertGood(G.generate({ style: 'preset', preset: 'Tick Cross', variation: 'light' }, r), 'generate preset');
 });
+
+test('frame recipes never get outlines (in game, outline seams would cut the frame apart)', () => {
+  const r = rng(21);
+  const frames = new Set(G.RECIPES.filter(x => x.frame).map(x => x.id));
+  assert.ok(frames.size >= 5);
+  let n = 0;
+  for (let i = 0; i < 60; i++) for (const h of G.deal({ mode: 0.8 }, r)) {
+    if (frames.has(h.recipe)) { n++; assert.equal(h.profile.primary.outlines, false, h.name); }
+  }
+  assert.ok(n > 20);
+});
+
+test('generated outlines respect spacing rules (no outline seams across the centre)', () => {
+  const r = rng(77);
+  let outlined = 0;
+  for (let i = 0; i < 80; i++) for (const h of G.deal({ mode: i % 2 ? 0 : 0.5 }, r)) {
+    const st = h.profile.primary;
+    if (!st.outlines || h.recipe === 'preset' || h.recipe === 'locked') continue;
+    outlined++;
+    const l = st.inner, t = st.outlineThickness;
+    if (!l.show) continue;
+    assert.ok(l.offset >= 2 * t, `${h.name}: offset ${l.offset} < 2×${t}`);
+    if (st.dot) assert.ok(l.offset >= st.dotThickness / 2 + t + 1, `${h.name}: dot outline would cut the lines`);
+  }
+  assert.ok(outlined > 10, 'outlines still appear on suitable rolls');
+});
