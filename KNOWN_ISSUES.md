@@ -1,0 +1,16 @@
+# Known issues and limitations
+
+Riot does not publish the crosshair code format or its rendering rules. Each item below is marked **Verified** (confirmed by tests against real game-exported codes, or by independent sources) or **Unverified** (best available evidence, not yet confirmed in game).
+
+| Item | Status | Notes |
+|---|---|---|
+| Key table, defaults, key order, number format | Verified | Two independent open-source implementations agree, and real exported codes round-trip byte for byte (`tests/codec.test.js`). |
+| In-game ranges (lengths, offsets, thickness, multipliers) | Verified (sources) | They match both reference implementations. I haven't confirmed in game whether VALORANT clamps or rejects out-of-range values on import. |
+| Line and dot pixel geometry | Verified (sources) | Rectangles from offset to offset + length, with floor(t/2) above/left of centre. Matches community renderers. Odd thicknesses can't be perfectly centred, in game or here. |
+| Outline compositing under semi-transparent lines | Unverified | Outline opacity is scaled by min(1, 1.5 × part opacity). Likely close, but not measured. |
+| Movement/firing error spread and the fade curve | Unverified | Approximate curves, labelled as such in the UI. Use them to see *which* lines move, not by how much. |
+| Weapon minimum error when "Override Firing Error Offset" is off | Not simulated | Explained in the UI and the Guide. |
+| Sniper dot size → on-screen radius | Unverified | The preview uses radius = 2.5 px per unit. |
+| Exact in-game button labels ("Import Profile Code") | Unverified | Riot renames these occasionally. |
+
+**Manual test still needed:** import a few Library codes in game (especially a custom colour, a box shape, and a split ADS/Sniper profile). Then confirm that the in-game preview and the exported code match this site.
