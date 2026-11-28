@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0 — Dice-roll generator front and centre
+- New **Generate** home page: one big Roll button (or Space), with optional style / size / colour filters and recent-roll history.
+- **From a preset** mode: roll the exact preset, or a light or wild variation of it. Variations keep each preset's character (boxes stay closed boxes, squares stay squares).
+- "Surprise me" starts from a preset on about 1 in 3 rolls. It stays in static, match-usable territory (no movement/firing error), as the original randomizer intended.
+- Restored the **original set** of 10 presets (Micro Offset, Tick Cross, Small Dot, Classic Cross, Wide Cross, Framed Box, Micro Box, Box Bracket, Nested Box, Solid Box), now with working custom colours.
+- The full editor is renamed **Advanced**, and its Randomize uses the same generator.
+- Copy has a final fallback: it selects the code so you can press Ctrl/Cmd+C.
+- 47 tests, including thousands of generated rolls and preset variations, are checked for validity and visibility.
+
 ## 1.0.0 — Full website rewrite
 
 The original single-file generator was replaced by a multi-page static site. Its old version is still in git history.
