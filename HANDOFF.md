@@ -11,7 +11,7 @@ A static website (no build step, no dependencies, no backend) for finding and ma
 
 ## Current state (v1.2.0)
 - Branch `claude/loving-keller-03u9xg` is pushed. **Not merged to `main` yet.** A direct push to `main` was blocked by the session's permission rules, so it needs a pull request, or Bill merging it himself.
-- 47 automated tests pass (`npm test`). Headless-browser checks: every page loads with no console errors, works from `file://`, and has no horizontal scroll at phone width.
+- 50 automated tests pass (`npm test`). Headless-browser checks: every page loads with no console errors, works from `file://`, and has no horizontal scroll at phone width.
 
 ## Source of truth
 - `js/codec.js`: the field tables (keys, defaults, ranges, order) drive the encoder, decoder, editor sliders, Inspector and Guide table.
@@ -28,7 +28,7 @@ Import a few codes in VALORANT and compare with the preview: Tick Cross (custom 
 
 ## Notes
 - Bill asked for "an actual VALORANT background". Riot map art is not bundled, because that would redistribute copyrighted assets. Instead users load their own screenshot: it's drawn at true pixel scale, stored as a centre crop in `localStorage` (`cf.screenshot.v1`), and never uploaded.
-The page remembers the last Advanced-editor crosshair and generator options in `localStorage`. The old handoff said not to add persistence speculatively. It's small, but easy to remove (`K_CURRENT` / `K_GEN` in `js/app.js`) if unwanted.
+- The page remembers the last Advanced-editor crosshair and generator options in `localStorage`. The old handoff said not to add persistence speculatively. It's small, but easy to remove (`K_CURRENT`, `K_GEN`, `K_LIKES` in `js/app.js`) if unwanted.
 
 ## Next steps
 1. Get the branch merged to `main` (PR), and optionally enable GitHub Pages (Settings → Pages → Source: GitHub Actions).
