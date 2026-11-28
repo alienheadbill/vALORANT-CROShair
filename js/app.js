@@ -353,41 +353,46 @@
   const ZOOMS = [1, 2, 4, 8, 12];
   const bgCache = new Map();
 
-  function sizeCanvas() {
+  function sizeCanvas(el) {
+    el = el || cv;
     const dpr = window.devicePixelRatio || 1;
-    let w = Math.round(cv.clientWidth * dpr);
+    let w = Math.round(el.clientWidth * dpr);
     w -= w % 2;
-    if (w > 0 && cv.width !== w) { cv.width = w; cv.height = w; }
+    if (w > 0 && el.width !== w) { el.width = w; el.height = w; }
   }
 
-  function drawPreview() {
-    if (!cv.width) sizeCanvas();
-    const W = cv.width, H = cv.height;
+  /** Draws `prof` onto `canvas` (device pixels) — o: { mode, zoom (device px per game px), bg, grid, move, fire }. */
+  function renderScene(canvas, prof, o) {
+    const W = canvas.width, H = canvas.height;
     if (!W) return;
-    const ctx = cv.getContext('2d');
+    const ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(background(view.bg, W, H), 0, 0);
-
-    const z = view.zoom;
+    ctx.drawImage(background(o.bg, W, H), 0, 0);
+    const z = o.zoom;
     const gw = Math.ceil(W / z / 2) * 2 + 2, gh = Math.ceil(H / z / 2) * 2 + 2;
     if (game.width !== gw || game.height !== gh) { game.width = gw; game.height = gh; }
     const g = game.getContext('2d');
     g.clearRect(0, 0, gw, gh);
     const cx = gw / 2, cy = gh / 2;
-
-    let badge;
-    if (view.mode === 'sniper') {
+    if (o.mode === 'sniper') {
       drawScope(ctx, W, H);
-      V.drawSniperDot(g, C.sniperFor(profile), cx, cy);
-      badge = G().advanced ? 'Sniper scope · your dot' : 'Sniper scope · default red dot (advanced options off)';
+      V.drawSniperDot(g, C.sniperFor(prof), cx, cy);
     } else {
-      const st = C.styleFor(profile, view.mode);
-      V.drawStyle(g, st, cx, cy, { move: view.move, fire: view.fire * FIRE_MAX, fade: profile.primary.fade });
-      badge = view.mode === 'ads' ? (C.adsIsOwn(profile) ? 'ADS · own crosshair' : 'ADS · uses Primary') : 'Hip-fire · Primary';
+      V.drawStyle(g, C.styleFor(prof, o.mode), cx, cy, { move: o.move || 0, fire: (o.fire || 0) * FIRE_MAX, fade: prof.primary.fade });
     }
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(game, 0, 0, gw, gh, W / 2 - cx * z, H / 2 - cy * z, gw * z, gh * z);
-    if (view.grid && z >= 4) drawGrid(ctx, W, H, z);
+    if (o.grid && z >= 4) drawGrid(ctx, W, H, z);
+  }
+
+  function drawPreview() {
+    if (!cv.width) sizeCanvas();
+    if (!cv.width) return;
+    renderScene(cv, profile, view);
+    const z = view.zoom;
+    const badge = view.mode === 'sniper'
+      ? (G().advanced ? 'Sniper scope · your dot' : 'Sniper scope · default red dot (advanced options off)')
+      : view.mode === 'ads' ? (C.adsIsOwn(profile) ? 'ADS · own crosshair' : 'ADS · uses Primary') : 'Hip-fire · Primary';
     const dpr = window.devicePixelRatio || 1;
     $('#previewBadge').textContent = `${badge} · ${z === 1 ? 'actual size' : z + '× zoom'}${dpr !== 1 && z === 1 ? ' (1 px = 1 screen px)' : ''}`;
   }
@@ -593,15 +598,24 @@
     toast.t = setTimeout(() => t.classList.remove('show'), 1900);
   }
 
-  function copy(text, okMsg) {
+  /** Clipboard API → hidden textarea + execCommand → select `selectEl` so the user can press Ctrl/Cmd+C. */
+  function copy(text, okMsg, selectEl) {
     const done = () => toast(okMsg || 'Copied');
+    const manual = () => {
+      const el = selectEl || $('#codeOut');
+      if (el && el.textContent === text) {
+        const range = document.createRange(); range.selectNodeContents(el);
+        const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      }
+      toast('Copy blocked by the browser — the code is selected, press Ctrl+C (Cmd+C on Mac)');
+    };
     const fallback = () => {
       try {
         const ta = h('textarea', { style: 'position:fixed;left:-9999px;top:0' });
         ta.value = text; document.body.append(ta); ta.select();
         const ok = document.execCommand('copy'); ta.remove();
-        ok ? done() : toast('Select the text and press Ctrl+C');
-      } catch (e) { toast('Select the text and press Ctrl+C'); }
+        ok ? done() : manual();
+      } catch (e) { manual(); }
     };
     if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(done, fallback);
     else fallback();
@@ -613,6 +627,14 @@
   }
 
   function randomize() {
+    if (window.VGen) {
+      const p = C.clone(profile);
+      const g = window.VGen.generate({});
+      p.primary = g.profile.primary;
+      loadProfile(p);
+      toast('Rolled: ' + g.name);
+      return;
+    }
     const r = (a, b) => Math.round(a + Math.random() * (b - a));
     const pick = a => a[r(0, a.length - 1)];
     const p = C.clone(profile);
@@ -674,6 +696,115 @@
     toast(r.warnings.length ? `Loaded with ${r.warnings.length} note(s)` : 'Crosshair loaded');
   }
 
+  // ------------------------------------------------------------------ generator (home page)
+  const GEN = window.VGen;
+  const K_GEN = 'cf.gen.v1';
+  const genOpts = Object.assign({ style: 'any', size: 'any', color: 'any', preset: 'any', variation: 'light', bg: 'range' }, store.get(K_GEN, {}));
+  const genCanvas = $('#genCanvas');
+  let genCur = null;          // { code, name, basedOn }
+  const genHist = [];         // most recent first
+  let rolling = false;
+
+  function genSetCurrent(g, addToHistory) {
+    genCur = { code: C.encode(g.profile), name: g.name, basedOn: g.basedOn || null };
+    if (addToHistory) {
+      genHist.unshift(genCur);
+      if (genHist.length > 12) genHist.pop();
+    }
+  }
+
+  function buildGenOptions() {
+    const chipRow = (el, items, key, after) => {
+      el.innerHTML = '';
+      for (const it of items) {
+        el.append(h('button', { type: 'button', class: (genOpts[key] === it.id ? 'active' : '') + (it.label ? '' : ' swatch-chip'), title: it.title || null, 'aria-label': it.title || null,
+          onclick: () => { genOpts[key] = it.id; store.set(K_GEN, genOpts); buildGenOptions(); if (after) after(); } }, it.dot ? h('span', { class: 'cdot', style: `background:${it.dot}` }) : null, it.label));
+      }
+    };
+    chipRow($('#genStyle'), GEN.STYLES, 'style');
+    const presetMode = genOpts.style === 'preset';
+    $('#genSize').closest('.opt').hidden = presetMode;
+    chipRow($('#genSize'), GEN.SIZES, 'size');
+    chipRow($('#genColor'), [{ id: 'any', label: 'Any' }]
+      .concat(C.PRESET_COLORS.map((c, i) => ({ id: i, label: '', dot: '#' + c.hex, title: c.name })))
+      .concat([{ id: 'custom', label: 'Custom', dot: 'conic-gradient(red,yellow,lime,cyan,blue,magenta,red)' }]), 'color');
+
+    // preset picker + variation, only for "From a preset"
+    let pr = $('#genPresetOpt');
+    if (!pr) {
+      pr = h('div', { class: 'opt', id: 'genPresetOpt' }, h('span', { class: 'label' }, 'Preset'),
+        h('div', { class: 'preset-pick' }, h('select', { id: 'genPreset', 'aria-label': 'Preset to start from' }), h('div', { class: 'chips', id: 'genVar' })));
+      $('#genSize').closest('.opt').after(pr);
+      const sel = $('#genPreset', pr);
+      sel.append(h('option', { value: 'any' }, 'Any preset'));
+      const cats = Object.fromEntries(LIB.CATEGORIES.map(c => [c.id, c.label]));
+      const groups = {};
+      for (const p of GEN.presetPool()) (groups[p.cat] = groups[p.cat] || []).push(p);
+      for (const [cat, list] of Object.entries(groups)) sel.append(h('optgroup', { label: cats[cat] || cat }, list.map(p => h('option', { value: p.name }, p.name))));
+      sel.addEventListener('change', () => { genOpts.preset = sel.value; store.set(K_GEN, genOpts); roll(); });
+    }
+    pr.hidden = !presetMode;
+    $('#genPreset').value = genOpts.preset;
+    if ($('#genPreset').value !== genOpts.preset) { genOpts.preset = 'any'; $('#genPreset').value = 'any'; }
+    chipRow($('#genVar'), GEN.VARIATIONS, 'variation');
+  }
+
+  function roll() {
+    if (rolling) return;
+    rolling = true;
+    const btn = $('#rollBtn');
+    btn.classList.add('spin');
+    let n = 0;
+    const tick = () => {
+      const g = GEN.generate(genOpts);
+      if (++n < 6) { genSetCurrent(g, false); genRender(); setTimeout(tick, 45); return; }
+      genSetCurrent(g, true);
+      genRender();
+      rolling = false;
+      setTimeout(() => btn.classList.remove('spin'), 350);
+    };
+    tick();
+  }
+
+  function genRender() {
+    if (!genCur) return;
+    sizeCanvas(genCanvas);
+    const prof = C.decode(genCur.code).profile;
+    const W = genCanvas.width;
+    if (W) {
+      const ext = Math.max(3, V.extent(prof.primary, {}));
+      const z = clamp(Math.floor((W * 0.3) / ext), 2, 16);
+      renderScene(genCanvas, prof, { mode: 'primary', zoom: z, bg: genOpts.bg });
+    }
+    $('#genName').textContent = genCur.name;
+    $('#genCode').textContent = genCur.code;
+    const hist = $('#genHistory');
+    hist.innerHTML = '';
+    $('#genHistoryWrap').hidden = genHist.length < 2;
+    for (const it of genHist) {
+      const c = h('canvas', {});
+      hist.append(h('button', { type: 'button', class: it === genCur ? 'active' : '', title: it.name, 'aria-label': 'Back to ' + it.name,
+        onclick: () => { genCur = it; genRender(); } }, c));
+      requestAnimationFrame(() => thumb(c, C.decode(it.code).profile, 'primary'));
+    }
+  }
+
+  function initGenerator() {
+    buildGenOptions();
+    const bg = $('#genBg');
+    BG.forEach(([id, name]) => bg.append(h('option', { value: id }, name)));
+    bg.value = BG.some(b => b[0] === genOpts.bg) ? genOpts.bg : 'range';
+    bg.addEventListener('change', () => { genOpts.bg = bg.value; store.set(K_GEN, genOpts); genRender(); });
+    $('#rollBtn').addEventListener('click', roll);
+    $('#genCopy').addEventListener('click', () => genCur && copy(genCur.code, 'Code copied — paste it in VALORANT', $('#genCode')));
+    $('#genSave').addEventListener('click', () => genCur && openSave(genCur.code, genCur.name));
+    $('#genEdit').addEventListener('click', () => { if (!genCur) return; loadProfile(C.decode(genCur.code).profile); location.hash = '#/editor'; });
+    // first visit: start on the Tick Cross
+    const start = LIB.PRESETS.find(p => p.name === 'Tick Cross');
+    genSetCurrent({ profile: C.decode(start.code).profile, name: start.name, basedOn: start.name }, true);
+    if (window.ResizeObserver) new ResizeObserver(() => { if (!$('#view-generate').hidden) genRender(); }).observe(genCanvas);
+  }
+
   // ------------------------------------------------------------------ library
   let libCat = 'all';
   function renderLibrary() {
@@ -699,6 +830,10 @@
         h('div', { class: 'card-actions' },
           h('button', { class: 'btn small', type: 'button', onclick: () => { loadProfile(C.decode(p.code).profile); location.hash = '#/editor'; toast(`Loaded “${p.name}”`); } }, 'Edit'),
           h('button', { class: 'btn ghost small', type: 'button', onclick: () => copy(p.code, `Copied “${p.name}”`) }, 'Copy code'),
+          p.cat !== 'split' && p.name !== 'Factory Default' ? h('button', { class: 'btn ghost small', type: 'button', title: 'Roll variations of this crosshair on the Generate page', onclick: () => {
+            Object.assign(genOpts, { style: 'preset', preset: p.name, variation: genOpts.variation === 'none' ? 'light' : genOpts.variation });
+            store.set(K_GEN, genOpts); buildGenOptions(); location.hash = '#/generate'; roll();
+          } }, '🎲 Variations') : null,
           h('button', { class: 'btn ghost small', type: 'button', onclick: () => openSave(p.code, p.name) }, 'Save')))));
       requestAnimationFrame(() => thumb(canvas, prof, 'primary'));
     }
@@ -856,18 +991,19 @@
   }
 
   // ------------------------------------------------------------------ routing
-  const ROUTES = ['editor', 'library', 'inspect', 'saved', 'guide'];
+  const ROUTES = ['generate', 'editor', 'library', 'inspect', 'saved', 'guide'];
   function route() {
     let r = (location.hash.match(/^#\/(\w+)/) || [])[1];
-    if (!ROUTES.includes(r)) r = 'editor';
+    if (!ROUTES.includes(r)) r = 'generate';
     $$('.view').forEach(v => { v.hidden = v.dataset.view !== r; });
     $$('.nav a').forEach(a => a.classList.toggle('active', a.dataset.route === r));
     if (r === 'editor') requestAnimationFrame(() => { sizeCanvas(); drawPreview(); });
+    if (r === 'generate') requestAnimationFrame(genRender);
     if (r === 'library') renderLibrary();
     if (r === 'saved') renderSaved();
     if (r === 'inspect') { if (!$('#inspectInput').value) $('#inspectInput').value = C.encode(profile); renderInspector(); }
     if (r === 'guide') renderReference();
-    document.title = (r === 'editor' ? 'Crosshair Forge — VALORANT Crosshair Generator' : `${$('.nav a.active').textContent.replace(/\d+/, '').trim()} · Crosshair Forge`);
+    document.title = (r === 'generate' ? 'Crosshair Forge — VALORANT Crosshair Generator' : `${$('.nav a.active').textContent.replace(/\d+/, '').trim()} · Crosshair Forge`);
     window.scrollTo(0, 0);
   }
 
@@ -880,7 +1016,7 @@
       renderControls(); syncToolbar(); drawPreview();
     }));
     buildToolbar();
-    $('#copyBtn').addEventListener('click', () => copy(C.encode(profile), 'Code copied — paste it in VALORANT'));
+    $('#copyBtn').addEventListener('click', () => copy(C.encode(profile), 'Code copied — paste it in VALORANT', $('#codeOut')));
     $('#shareBtn').addEventListener('click', () => copy(shareLink(C.encode(profile)), 'Share link copied'));
     $('#saveBtn').addEventListener('click', () => openSave(C.encode(profile)));
     $('#undoBtn').addEventListener('click', undo);
@@ -893,6 +1029,7 @@
     $('#exportSaved').addEventListener('click', exportSaved);
     $('#importSaved').addEventListener('change', e => { if (e.target.files[0]) importSaved(e.target.files[0]); e.target.value = ''; });
     document.addEventListener('keydown', e => {
+      if (e.key === ' ' && !$('#view-generate').hidden && !/INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); roll(); return; }
       if (!(e.ctrlKey || e.metaKey) || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
       if ($('#view-editor').hidden) return;
       const k = e.key.toLowerCase();
@@ -905,6 +1042,7 @@
     // drop ?c= from the address bar once loaded so a refresh keeps later edits
     if (location.search.includes('c=') && history.replaceState) history.replaceState(null, '', location.pathname + (location.hash || '#/editor'));
 
+    initGenerator();
     updateSavedCount();
     updateUndoButtons();
     renderControls();

@@ -14,12 +14,13 @@
 </head>
 <body>
 <header class="topbar">
-  <a class="brand" href="#/editor" aria-label="Crosshair Forge home">
+  <a class="brand" href="#/generate" aria-label="Crosshair Forge home">
     <svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M15 3h2v9h-2zM15 20h2v9h-2zM3 15h9v2H3zM20 15h9v2h-9z"/><rect x="15" y="15" width="2" height="2" fill="#ece8e1"/></svg>
     <span>Crosshair<b>Forge</b></span>
   </a>
   <nav class="nav" aria-label="Main">
-    <a href="#/editor" data-route="editor">Editor</a>
+    <a href="#/generate" data-route="generate">Generate</a>
+    <a href="#/editor" data-route="editor">Advanced</a>
     <a href="#/library" data-route="library">Library</a>
     <a href="#/inspect" data-route="inspect">Inspector</a>
     <a href="#/saved" data-route="saved">Saved <span class="count" id="savedCount"></span></a>
@@ -28,8 +29,43 @@
 </header>
 
 <main>
-  <!-- ============================== EDITOR ============================== -->
-  <section class="view" id="view-editor" data-view="editor">
+  <!-- ============================== GENERATE (home) ============================== -->
+  <section class="view" id="view-generate" data-view="generate">
+    <div class="gen">
+      <div class="gen-head">
+        <h1>Roll a crosshair</h1>
+        <p class="muted">One click, one fresh VALORANT crosshair. If you like it, copy the code and paste it in game.</p>
+      </div>
+      <div class="gen-stage">
+        <canvas id="genCanvas" aria-label="Generated crosshair preview"></canvas>
+        <div class="badge" id="genName"></div>
+      </div>
+      <div class="gen-actions">
+        <button class="btn roll" id="rollBtn" type="button"><span class="die" aria-hidden="true">🎲</span> Roll</button>
+        <button class="btn ghost big" id="genCopy" type="button">Copy code</button>
+      </div>
+      <code class="code" id="genCode" tabindex="0"></code>
+      <div class="gen-options">
+        <div class="opt"><span class="label">Style</span><div class="chips" id="genStyle"></div></div>
+        <div class="opt"><span class="label">Size</span><div class="chips" id="genSize"></div></div>
+        <div class="opt"><span class="label">Color</span><div class="chips" id="genColor"></div></div>
+      </div>
+      <div class="gen-secondary">
+        <button class="btn ghost small" id="genSave" type="button">Save</button>
+        <button class="btn ghost small" id="genEdit" type="button">Fine-tune in Advanced →</button>
+        <span class="spacer"></span>
+        <label class="select"><span>Background</span><select id="genBg"></select></label>
+      </div>
+      <div class="gen-history" id="genHistoryWrap">
+        <span class="label">Recent rolls</span>
+        <div class="history" id="genHistory"></div>
+      </div>
+      <p class="muted tiny gen-foot">Press <kbd>Space</kbd> to roll. In VALORANT: <b>Settings → Crosshair → Import Profile Code</b>, paste, done.</p>
+    </div>
+  </section>
+
+  <!-- ============================== ADVANCED EDITOR ============================== -->
+  <section class="view" id="view-editor" data-view="editor" hidden>
     <div class="editor">
       <aside class="panel controls" aria-label="Crosshair settings">
         <div class="tabs" role="tablist">
@@ -218,6 +254,7 @@
 <script src="js/codec.js"></script>
 <script src="js/render.js"></script>
 <script src="js/presets.js"></script>
+<script src="js/gen.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

@@ -263,3 +263,34 @@ tr.defaulted td:not(:first-child) { color: var(--text-faint); }
   .page { padding: 20px 16px 40px; }
   .sim input[type=range] { width: 90px; }
 }
+
+/* ---------------- Generate (home) ---------------- */
+.gen { max-width: 640px; margin: 0 auto; padding: 28px 16px 48px; display: flex; flex-direction: column; gap: 16px; }
+.gen-head { text-align: center; }
+.gen-head h1 { font: 700 34px/1.1 var(--head); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 6px; }
+.gen-head p { margin: 0; }
+.gen-stage { position: relative; width: min(100%, 420px, max(260px, calc(100vh - 430px))); aspect-ratio: 1 / 1; margin: 0 auto; border-radius: 12px; overflow: hidden; box-shadow: 0 0 0 1px var(--line), 0 18px 40px rgba(0,0,0,.35); background: #1b1e1f; }
+#genCanvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.gen-stage .badge { left: 50%; transform: translateX(-50%); white-space: nowrap; font-family: var(--head); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--text); }
+.gen-actions { display: flex; gap: 10px; justify-content: center; }
+.btn.roll { font-size: 18px; padding: 14px 40px; border-radius: 10px; letter-spacing: .14em; box-shadow: 0 8px 24px rgba(255,70,85,.3); }
+.btn.roll .die { font-size: 22px; display: inline-block; transition: transform .35s; }
+.btn.roll.spin .die { transform: rotate(360deg); }
+.btn.big { font-size: 14px; padding: 14px 22px; border-radius: 10px; }
+#genCode { text-align: center; }
+.gen-options { display: flex; flex-direction: column; gap: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; }
+.opt { display: grid; grid-template-columns: 60px 1fr; align-items: center; gap: 10px; }
+.chips .cdot { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.4); }
+.gen-secondary { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.gen-history { display: flex; flex-direction: column; gap: 8px; }
+.history { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+.history button { flex: 0 0 auto; width: 64px; height: 64px; padding: 0; border-radius: 8px; border: 1px solid var(--line); background: #1d2125; cursor: pointer; overflow: hidden; }
+.history button:hover, .history button.active { border-color: var(--red); }
+.history canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+.gen-foot { text-align: center; margin: 0; }
+kbd { font: 11px var(--mono); background: var(--panel-3); border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; color: var(--text); }
+@media (max-width: 560px) { .gen-head h1 { font-size: 26px; } .btn.roll { padding: 13px 28px; } .opt { grid-template-columns: 1fr; gap: 6px; } }
+.preset-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.preset-pick select { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; max-width: 100%; }
+.chips button.swatch-chip { padding: 6px 7px; line-height: 0; }
+.chips button.swatch-chip .cdot { width: 16px; height: 16px; margin: 0; border-radius: 4px; }

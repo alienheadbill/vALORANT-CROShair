@@ -8,9 +8,10 @@ Open `index.html` by double-clicking it, or host the folder anywhere (GitHub Pag
 
 | Page | What it does |
 |---|---|
-| **Editor** | Every in-game crosshair setting across the **General**, **Primary**, **ADS** and **Sniper** tabs, with the game's own ranges and defaults. Live code, copy, share link, save, undo/redo, randomize and reset. |
+| **Generate** (home) | The dice roll. Hit **Roll** (or Space) for a fresh, match-usable crosshair. You can narrow it down by style (dot, cross, box, dynamic), size and colour. Choose **From a preset** to roll exact copies or light/wild variations of any preset, including your original set (Tick Cross, Micro Offset, Framed Box, …). Recent rolls stay clickable. **Fine-tune in Advanced** opens the roll in the full editor. |
+| **Advanced** | Every in-game crosshair setting across the **General**, **Primary**, **ADS** and **Sniper** tabs, with the game's own ranges and defaults. Live code, copy, share link, save, undo/redo, randomize and reset. |
 | **Preview** | Pixel-accurate rendering (screen pixels, centred on a pixel corner like the game). Zoom runs from 1× real size to 12×, with a pixel grid, 10 procedural backgrounds or your own screenshot (kept local), and hip-fire / ADS / sniper-scope views. There's also a movement/firing-error simulation. |
-| **Library** | 28 original crosshairs covering dots, crosses, boxes and rings, dynamic, custom colours and split ADS/sniper. Every one is validated by the tests. |
+| **Library** | 38 crosshairs: your original set of 10, plus dots, crosses, boxes and rings, dynamic, custom colours and split ADS/sniper. Every one is validated by the tests. **🎲 Variations** rolls variations of any of them. |
 | **Code Inspector** | Paste any code to get a table of every key: setting, value, default, and whether VALORANT clamps or ignores it. It also shows the canonical code the game would export. |
 | **Saved** | Crosshairs saved in this browser, with JSON backup export and import. |
 | **Guide** | How to import and export in game, how the preview maps to the game, and a full code-format reference. |
@@ -25,11 +26,12 @@ Open `index.html` by double-clicking it, or host the folder anywhere (GitHub Pag
 ## Project layout
 
 ```
-index.html          single-page app (hash routes: #/editor #/library #/inspect #/saved #/guide)
+index.html          single-page app (hash routes: #/generate #/editor #/library #/inspect #/saved #/guide)
 css/style.css       styles
 js/codec.js         code decode/encode: field tables, defaults, ranges, key order (browser + Node)
 js/render.js        pixel geometry + canvas drawing (browser + Node for geometry tests)
-js/presets.js       library crosshairs
+js/presets.js       library crosshairs (incl. the original set)
+js/gen.js           dice-roll generator: fresh shapes + preset variations (browser + Node)
 js/app.js           UI
 tests/              node:test suites for the codec and renderer geometry
 ```

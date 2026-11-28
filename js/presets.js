@@ -6,6 +6,7 @@
   "use strict";
   const CATEGORIES = [
     { id: "all", label: "All" },
+    { id: "original", label: "Original set" },
     { id: "dot", label: "Dots" },
     { id: "cross", label: "Crosses" },
     { id: "shape", label: "Shapes & Boxes" },
@@ -14,6 +15,16 @@
     { id: "split", label: "ADS / Sniper" },
   ];
   const PRESETS = [
+    {"name":"Micro Offset","cat":"original","desc":"Tiny cyan cross with a slightly taller vertical and a 1px dot.","code":"0;P;c;8;u;00E5FFFF;h;0;d;1;b;1;z;1;f;0;0l;2;0v;3;0g;1;0o;1;0a;1;0f;0;1b;0"},
+    {"name":"Tick Cross","cat":"original","desc":"Gapless cyan ticks — wider than tall — around a 1px dot.","code":"0;P;c;8;u;00E5FFFF;h;0;d;1;b;1;z;1;f;0;0l;3;0v;2;0g;1;0o;0;0a;1;0f;0;1b;0"},
+    {"name":"Small Dot","cat":"original","desc":"A clean 2px white dot.","code":"0;P;h;0;d;1;f;0;0b;0;1b;0"},
+    {"name":"Classic Cross","cat":"original","desc":"Neon green 4px arms with a 2px gap.","code":"0;P;c;8;u;39FF14FF;h;0;b;1;f;0;0l;4;0o;2;0a;1;0f;0;1b;0"},
+    {"name":"Wide Cross","cat":"original","desc":"Red long arms, 3px gap and a 1px dot.","code":"0;P;c;8;u;FF4655FF;h;0;d;1;b;1;z;1;f;0;0a;1;0f;0;1b;0"},
+    {"name":"Framed Box","cat":"original","desc":"Thick inner frame with a smaller square frame nested inside.","code":"0;s;1;P;h;0;0t;10;0l;2;0v;2;0o;4;0a;1;0f;0;1t;6;1l;1;1v;1;1o;3;1m;0;1f;0;S;c;0"},
+    {"name":"Micro Box","cat":"original","desc":"Tiny green hollow box with a centre dot.","code":"0;P;c;1;h;0;d;1;f;0;0t;6;0l;1;0o;1;0a;1;0f;0;1b;0"},
+    {"name":"Box Bracket","cat":"original","desc":"Cross with an outer frame bracketing it.","code":"0;P;h;0;f;0;m;1;0l;3;0o;2;0a;1;0f;0;1t;8;1l;1;1o;2;1a;1;1m;0;1f;0"},
+    {"name":"Nested Box","cat":"original","desc":"Box inside a box.","code":"0;P;h;0;f;0;0t;9;0l;1;0o;1;0a;1;0f;0;1t;3;1l;1;1o;4;1a;1;1m;0;1f;0"},
+    {"name":"Solid Box","cat":"original","desc":"Big solid square frame.","code":"0;P;h;0;f;0;0t;10;0l;1;0o;2;0a;1;0f;0;1b;0"},
     {"name":"Factory Default","cat":"cross","desc":"VALORANT's out-of-the-box crosshair: white, outlined, dynamic outer lines.","code":"0"},
     {"name":"Pin Dot","cat":"dot","desc":"A single crisp cyan dot. Nothing else on screen.","code":"0;P;c;5;h;0;d;1;0b;0;1b;0"},
     {"name":"Outlined Dot","cat":"dot","desc":"White dot with a solid outline — readable on every map.","code":"0;P;o;1;d;1;z;3;0b;0;1b;0"},
