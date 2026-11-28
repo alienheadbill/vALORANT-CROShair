@@ -11,7 +11,7 @@ A static website (no build step, no dependencies, no backend) for finding and ma
 
 ## Current state (v1.2.1)
 - Branch `claude/loving-keller-03u9xg` is pushed. **Not merged to `main` yet.** A direct push to `main` was blocked by the session's permission rules, so it needs a pull request, or Bill merging it himself.
-- 55 automated tests pass (`npm test`). Headless-browser checks: every page loads with no console errors, works from `file://`, and has no horizontal scroll at phone width.
+- 56 automated tests pass (`npm test`). Headless-browser checks: every page loads with no console errors, works from `file://`, and has no horizontal scroll at phone width.
 
 ## Source of truth
 - `js/render.js` `PAINT` + `paintOps()`: draw order and the outline-overlap model, confirmed by Bill in game (model "A": per piece, outer → inner → dot, arms right → left → top → bottom). Everything (preview, thumbnails, generator scoring) goes through `paintOps()`. Tests pin the exact seam pixels.

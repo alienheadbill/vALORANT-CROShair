@@ -412,9 +412,26 @@
     if (recipe !== 'preset' && recipe !== 'locked' && !frameRecipe) {
       const pale = lum(C.effectiveColor(st).hex) > 0.6;
       if (r.chance(pale ? 0.45 : 0.15)) { st.outlines = true; st.outlineOpacity = r.pick([0.8, 1]); }
+      if (st.outlines && !outlineSafe(st)) st.outlines = false;
     }
     if (recipe !== 'preset') name = `${colorName(st)} ${name}`;
     return { profile: p, name, recipe, shape, basedOn };
+  }
+
+  /**
+   * Outline spacing rules for generated crosshairs (outlines are drawn per piece, so tight spacing makes seams):
+   *  - inner offset ≥ 2 × outline thickness, so the arms' outlines don't fuse/cut across the centre
+   *  - with a centre dot: inner offset ≥ dot/2 + outline thickness + 1, so the dot's outline doesn't cut the lines
+   * Applies to lines that point at the centre (horizontal or vertical arms present).
+   */
+  function outlineSafe(st) {
+    const l = st.inner;
+    const t = Math.max(1, Math.round(st.outlineThickness));
+    const hasLines = l.show && l.thickness > 0 && l.opacity > 0 && (l.length > 0 || (l.unlinked && l.lengthV > 0));
+    if (!hasLines) return true;
+    if (l.offset < 2 * t) return false;
+    if (st.dot && l.offset < st.dotThickness / 2 + t + 1) return false;
+    return true;
   }
 
   /** Best of several candidates for dial position `mode`. */
