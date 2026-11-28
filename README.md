@@ -31,7 +31,9 @@ css/style.css       styles
 js/codec.js         code decode/encode: field tables, defaults, ranges, key order (browser + Node)
 js/render.js        pixel geometry + canvas drawing (browser + Node for geometry tests)
 js/presets.js       library crosshairs (incl. the original set)
-js/gen.js           generator: shape recipes, pixel-based scoring, dealing hands (browser + Node)
+js/gen.js           generator: shape recipes, community remixes, pixel scoring, novelty, dealing hands (browser + Node)
+js/seeds.js         generated: anonymous community shape geometry (see tools/build-seeds.js)
+tools/build-seeds.js builds js/seeds.js from a list of codes
 js/app.js           UI
 tests/              node:test suites for the codec and renderer geometry
 ```
@@ -49,6 +51,16 @@ tests/              node:test suites for the codec and renderer geometry
 - `A` only counts with `s;1` and `p;0`. `S` only counts with `s;1`.
 
 The full table is on the Guide page and in `js/codec.js`. Riot doesn't publish this format. It was cross-checked against two independent open-source implementations and a corpus of codes exported by the game, which the tests round-trip byte for byte.
+
+## Community shapes
+
+The generator learns from publicly shared community crosshair codes (crosshair database sites and public GitHub lists). `tools/build-seeds.js` keeps only anonymous geometry (no names, colours or attributions), merges duplicate shapes, and writes `js/seeds.js`. Designs that imitate brands, logos or characters were excluded. Rolls *remix* these shapes (crossover, layer swaps, mutation) rather than copying them. To rebuild:
+
+```
+node tools/build-seeds.js my-codes.txt
+```
+
+The input has one code per line, or `NAME | CODE`.
 
 ## Not affiliated
 

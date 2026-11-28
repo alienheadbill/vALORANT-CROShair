@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.0 — Learned from community crosshairs
+- **110 community shapes as seeds.** I studied publicly shared community crosshair codes from crosshair database sites and public GitHub lists. `tools/build-seeds.js` turns them into `js/seeds.js`: anonymous geometry only, with no names, colours or attributions, and duplicate shapes merged. Designs that imitate brands, logos or characters were left out.
+- **Community remixes.** The generator crosses one shape's inner lines with another's outer lines, swaps layers, adds hollow dots and mutates. In Interesting mode these remixes are the majority of rolls; in Practical mode they're rare and drawn only from practical seeds.
+- **Real variety.** Picks are scored for how different they *look* (pixel overlap, colour ignored) from the rest of the hand and the last ~6 hands. Near-identical shapes are skipped, so the same reticle in a new colour no longer counts as new.
+- **Honest "Interesting" score.** Plain crosses and the factory crosshair now score low. Frames, lattices, block pieces, split lengths, distinct layers and outline-only shapes score high. Far right on the dial, plain shapes are filtered out.
+- **Outline rendering fix**, learned from community designs:
+  - Outlines are **hollow frames** whose opacity is **independent** of the line or dot opacity.
+  - A piece with opacity 0 still shows its outline, which is how "outline-only" designs (grids, rings, flowers) work.
+  - Previously those designs were invisible here.
+- Pixel analysis rewritten on a numeric grid, about 18× faster. 59 tests.
+
 ## 1.2.1 — Outlines overlap like in game
 - The preview now draws every arm and the centre dot separately, outline then fill, in game order (outer → inner → dot; right → left → top → bottom). Later outlines cut seams into earlier pieces, matching what VALORANT shows on gapless plusses, boxes and dot + touching lines. Bill confirmed the model against the game. Previously all outlines were merged underneath, which hid the seams.
 - Generator scoring uses the pixels left after the seams, and frame recipes (boxes, targets, nested boxes, brackets) no longer get outlines, since in game the seams would cut the frame apart.

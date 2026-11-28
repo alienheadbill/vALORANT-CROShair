@@ -14,7 +14,7 @@ function assertGood(g, label) {
   assert.ok(d.ok, code);
   assert.deepEqual(d.warnings, [], `${label}: ${code}`);
   assert.deepEqual(C.diff(d.profile, g.profile), [], `${code} does not round-trip`);
-  assert.ok(V.partRects(g.profile.primary, 0, 0, {}).length > 0, `invisible: ${code}`);
+  assert.ok(V.paintOps(g.profile.primary, 0, 0, {}).some(op => op.alpha >= 0.3), `invisible: ${code}`);
   assert.ok(g.name && g.name.length > 2, label);
   return code;
 }
@@ -138,7 +138,7 @@ test('generated outlines respect spacing rules (no outline seams across the cent
   let outlined = 0;
   for (let i = 0; i < 80; i++) for (const h of G.deal({ mode: i % 2 ? 0 : 0.5 }, r)) {
     const st = h.profile.primary;
-    if (!st.outlines || h.recipe === 'preset' || h.recipe === 'locked') continue;
+    if (!st.outlines || h.recipe === 'preset' || h.recipe === 'locked' || h.recipe === 'remix') continue; // remixes keep their seed's outline design
     outlined++;
     const l = st.inner, t = st.outlineThickness;
     if (!l.show) continue;
@@ -146,4 +146,41 @@ test('generated outlines respect spacing rules (no outline seams across the cent
     if (st.dot) assert.ok(l.offset >= st.dotThickness / 2 + t + 1, `${h.name}: dot outline would cut the lines`);
   }
   assert.ok(outlined > 10, 'outlines still appear on suitable rolls');
+});
+
+test('community seeds: loaded, valid, and remixes are valid, visible codes', () => {
+  assert.ok(G.seedCount() >= 80, 'seed count ' + G.seedCount());
+  const r = rng(2024);
+  let remixes = 0;
+  for (let i = 0; i < 120; i++) for (const h of G.deal({ mode: 0.9 }, r)) {
+    assertGood(h, 'remix deal');
+    if (h.recipe === 'remix') remixes++;
+  }
+  assert.ok(remixes > 200, 'interesting mode is mostly remixes: ' + remixes);
+});
+
+test('variety: hands look different from each other and from recent hands', () => {
+  const r = rng(31);
+  const recent = [];
+  let minPair = 1, nearRepeats = 0, total = 0;
+  for (let i = 0; i < 30; i++) {
+    const hand = G.deal({ mode: 1, avoid: new Set(recent) }, r);
+    for (let a = 0; a < hand.length; a++) for (let b = a + 1; b < hand.length; b++) minPair = Math.min(minPair, G.distance(hand[a].analysis.hash, hand[b].analysis.hash));
+    for (const h of hand) {
+      total++;
+      if (recent.some(x => G.distance(x, h.analysis.hash) < 0.15)) nearRepeats++;
+      recent.push(h.analysis.hash);
+      if (recent.length > 36) recent.shift();
+    }
+  }
+  assert.ok(minPair >= 0.25, 'cards within a hand are clearly different: ' + minPair.toFixed(2));
+  assert.ok(nearRepeats / total < 0.05, `near-repeats vs recent hands: ${nearRepeats}/${total}`);
+});
+
+test('interesting hands score clearly higher than practical hands, and plain crosses are not "interesting"', () => {
+  const C2 = require('../js/codec.js');
+  assert.ok(G.analyze(C2.decode('0').profile.primary).interest < 40, 'factory crosshair is not interesting');
+  assert.ok(G.analyze(C2.decode('0;P;c;5;h;0;f;0;0l;3;0o;2;0a;1;0f;0;1b;0').profile.primary).interest < 40);
+  const fishnet = G.analyze(C2.decode('0;P;o;1;d;1;a;0;f;0;0t;8;0l;2;0o;5;0a;0;0f;0;1l;8;1o;2;1a;0;1m;0;1f;0').profile.primary);
+  assert.ok(fishnet.visible && fishnet.ghost && fishnet.interest >= 80, 'outline-only lattice is visible and interesting');
 });
