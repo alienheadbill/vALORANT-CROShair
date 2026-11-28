@@ -699,7 +699,7 @@
   // ------------------------------------------------------------------ generator (home page)
   const GEN = window.VGen;
   const K_GEN = 'cf.gen.v1';
-  const genOpts = Object.assign({ style: 'any', size: 'any', color: 'any', preset: 'any', variation: 'light', bg: 'range' }, store.get(K_GEN, {}));
+  const genOpts = Object.assign({ style: 'any', size: 'any', color: 'any', preset: 'any', variation: 'light', bg: 'range', zoom: 'fit' }, store.get(K_GEN, {}));
   const genCanvas = $('#genCanvas');
   let genCur = null;          // { code, name, basedOn }
   const genHist = [];         // most recent first
@@ -771,12 +771,17 @@
     sizeCanvas(genCanvas);
     const prof = C.decode(genCur.code).profile;
     const W = genCanvas.width;
+    let z = 1;
     if (W) {
       const ext = Math.max(3, V.extent(prof.primary, {}));
-      const z = clamp(Math.floor((W * 0.3) / ext), 2, 16);
+      z = genOpts.zoom === 'fit' ? clamp(Math.floor((W * 0.3) / ext), 2, 16) : +genOpts.zoom;
       renderScene(genCanvas, prof, { mode: 'primary', zoom: z, bg: genOpts.bg });
     }
-    $('#genName').textContent = genCur.name;
+    // always-on actual-size inset (hidden when the main view is already 1×)
+    $('#genInsetWrap').hidden = z === 1;
+    if (z !== 1) { const inset = $('#genInset'); sizeCanvas(inset); renderScene(inset, prof, { mode: 'primary', zoom: 1, bg: genOpts.bg }); }
+    $$('#genZoom button').forEach(b => b.classList.toggle('active', b.dataset.zoom === String(genOpts.zoom)));
+    $('#genName').textContent = genCur.name + (z === 1 ? ' · actual size' : ` · ${z}×`);
     $('#genCode').textContent = genCur.code;
     const hist = $('#genHistory');
     hist.innerHTML = '';
@@ -795,6 +800,10 @@
     BG.forEach(([id, name]) => bg.append(h('option', { value: id }, name)));
     bg.value = BG.some(b => b[0] === genOpts.bg) ? genOpts.bg : 'range';
     bg.addEventListener('change', () => { genOpts.bg = bg.value; store.set(K_GEN, genOpts); genRender(); });
+    const zs = $('#genZoom');
+    [['1', '1× real'], ['2', '2×'], ['4', '4×'], ['8', '8×'], ['fit', 'Fit']].forEach(([v, l]) =>
+      zs.append(h('button', { type: 'button', 'data-zoom': v, title: v === '1' ? 'Actual size: 1 crosshair pixel = 1 screen pixel' : v === 'fit' ? 'Zoom to fit the crosshair' : `${v}× zoom` }, l)));
+    zs.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; genOpts.zoom = b.dataset.zoom; store.set(K_GEN, genOpts); genRender(); });
     $('#rollBtn').addEventListener('click', roll);
     $('#genCopy').addEventListener('click', () => genCur && copy(genCur.code, 'Code copied — paste it in VALORANT', $('#genCode')));
     $('#genSave').addEventListener('click', () => genCur && openSave(genCur.code, genCur.name));

@@ -36,9 +36,14 @@
         <h1>Roll a crosshair</h1>
         <p class="muted">One click, one fresh VALORANT crosshair. If you like it, copy the code and paste it in game.</p>
       </div>
+      <div class="seg gen-zoom" id="genZoom" role="group" aria-label="Preview zoom"></div>
       <div class="gen-stage">
         <canvas id="genCanvas" aria-label="Generated crosshair preview"></canvas>
         <div class="badge" id="genName"></div>
+        <div class="inset" id="genInsetWrap" title="Actual in-game size: 1 crosshair pixel = 1 screen pixel">
+          <canvas id="genInset" aria-label="Actual size preview"></canvas>
+          <span>1× real</span>
+        </div>
       </div>
       <div class="gen-actions">
         <button class="btn roll" id="rollBtn" type="button"><span class="die" aria-hidden="true">🎲</span> Roll</button>

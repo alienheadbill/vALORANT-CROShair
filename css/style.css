@@ -290,6 +290,11 @@ tr.defaulted td:not(:first-child) { color: var(--text-faint); }
 .gen-foot { text-align: center; margin: 0; }
 kbd { font: 11px var(--mono); background: var(--panel-3); border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; color: var(--text); }
 @media (max-width: 560px) { .gen-head h1 { font-size: 26px; } .btn.roll { padding: 13px 28px; } .opt { grid-template-columns: 1fr; gap: 6px; } }
+.gen-zoom { align-self: center; margin-bottom: -6px; }
+.inset { position: absolute; right: 10px; top: 10px; width: 96px; height: 96px; border-radius: 8px; overflow: hidden; box-shadow: 0 0 0 1px rgba(255,255,255,.18), 0 6px 16px rgba(0,0,0,.4); background: #1b1e1f; }
+.inset canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.inset span { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font: 600 9.5px/1.6 var(--head); letter-spacing: .1em; text-transform: uppercase; color: var(--text); background: rgba(10,12,14,.7); }
+@media (max-width: 560px) { .inset { width: 76px; height: 76px; } }
 .preset-pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .preset-pick select { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; max-width: 100%; }
 .chips button.swatch-chip { padding: 6px 7px; line-height: 0; }
