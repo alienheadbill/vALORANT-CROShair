@@ -8,7 +8,7 @@ Open `index.html` by double-clicking it, or host the folder anywhere (GitHub Pag
 
 | Page | What it does |
 |---|---|
-| **Generate** (home) | The dice roll. Hit **Roll** (or Space) for a fresh, match-usable crosshair. You can narrow it down by style (dot, cross, box, dynamic), size and colour. Choose **From a preset** to roll exact copies or light/wild variations of any preset, including your original set (Tick Cross, Micro Offset, Framed Box, …). Recent rolls stay clickable. **Fine-tune in Advanced** opens the roll in the full editor. |
+| **Generate** (home) | **Roll** deals 6 crosshairs built from 16 shape recipes. Each is scored from its pixels as **Practical** (small, clear centre, readable on any map) and **Interesting** (frames, layers, split lengths). Slide the dial to choose which you want. Lock a card's colour or shape, ♥ to save (and teach the roller what you like), and go back to the previous hand. Filters cover size, colour, starting from any preset (exact / light / wild), and the backdrop, including **your own VALORANT screenshot** at true pixel scale. |
 | **Advanced** | Every in-game crosshair setting across the **General**, **Primary**, **ADS** and **Sniper** tabs, with the game's own ranges and defaults. Live code, copy, share link, save, undo/redo, randomize and reset. |
 | **Preview** | Pixel-accurate rendering (screen pixels, centred on a pixel corner like the game). Zoom runs from 1× real size to 12×, with a pixel grid, 10 procedural backgrounds or your own screenshot (kept local), and hip-fire / ADS / sniper-scope views. There's also a movement/firing-error simulation. |
 | **Library** | 38 crosshairs: your original set of 10, plus dots, crosses, boxes and rings, dynamic, custom colours and split ADS/sniper. Every one is validated by the tests. **🎲 Variations** rolls variations of any of them. |
@@ -31,7 +31,7 @@ css/style.css       styles
 js/codec.js         code decode/encode: field tables, defaults, ranges, key order (browser + Node)
 js/render.js        pixel geometry + canvas drawing (browser + Node for geometry tests)
 js/presets.js       library crosshairs (incl. the original set)
-js/gen.js           dice-roll generator: fresh shapes + preset variations (browser + Node)
+js/gen.js           generator: shape recipes, pixel-based scoring, dealing hands (browser + Node)
 js/app.js           UI
 tests/              node:test suites for the codec and renderer geometry
 ```

@@ -17,6 +17,7 @@
   let profile = initialProfile();
   let tab = 'primary';
   const view = Object.assign({ mode: 'primary', zoom: 4, bg: 'range', grid: false }, store.get(K_VIEW, {}), { move: 0, fire: 0 });
+  const savedViewBg = view.bg;
   let importNotes = [];
   const undoStack = [], redoStack = [];
   let lastSnap = JSON.stringify(profile);
@@ -347,8 +348,8 @@
   const cv = $('#preview');
   const game = document.createElement('canvas');
   const BG = [
-    ['range', 'Training range'], ['desert', 'Desert wall'], ['jungle', 'Foliage'], ['snow', 'Snow / bright'],
-    ['sky', 'Sky'], ['night', 'Night'], ['neon', 'Neon'], ['split', 'Contrast split'], ['dark', 'Flat dark'], ['light', 'Flat light'],
+    ['range', 'Training range'], ['desert', 'Desert courtyard'], ['jungle', 'Jungle temple'], ['snow', 'Ice base (bright)'],
+    ['sky', 'Sunset rooftop'], ['night', 'Night alley'], ['neon', 'Neon district'], ['split', 'Contrast test'], ['dark', 'Flat dark'], ['light', 'Flat light'],
   ];
   const ZOOMS = [1, 2, 4, 8, 12];
   const bgCache = new Map();
@@ -367,7 +368,8 @@
     if (!W) return;
     const ctx = canvas.getContext('2d');
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(background(o.bg, W, H), 0, 0);
+    if (o.bg === 'custom' && customBg) drawScreenshot(ctx, W, H, o.zoom);
+    else ctx.drawImage(background(o.bg, W, H), 0, 0);
     const z = o.zoom;
     const gw = Math.ceil(W / z / 2) * 2 + 2, gh = Math.ceil(H / z / 2) * 2 + 2;
     if (game.width !== gw || game.height !== gh) { game.width = gw; game.height = gh; }
@@ -429,6 +431,75 @@
     ctx.restore();
   }
 
+  /** Scene palettes: sky, wall, wall blocks, floor, accent trim, doorway, crate. All procedural — no game assets. */
+  const SCENES = {
+    range: { sky: ['#3b4148', '#4d545c'], wall: ['#6a7078', '#4a5057'], blocks: ['#6d737b', '#646a72', '#5d636a'], floor: ['#2b2f34', '#1a1d20'], accent: '#d9a441', door: '#15181b', crate: ['#8a6a3d', '#6e5430'] },
+    desert: { sky: ['#7fb7e8', '#d3e8f7'], wall: ['#e4c08a', '#c99a5e'], blocks: ['#dcb27a', '#d2a56b', '#e6c290', '#cf9f63'], floor: ['#c19762', '#8f6a40'], accent: '#3fa3a0', door: '#3a2a1c', crate: ['#7a5a35', '#5e4528'] },
+    jungle: { sky: ['#9cc9a0', '#d8ecd0'], wall: ['#5f7a5a', '#3f5a3c'], blocks: ['#617d58', '#56704f', '#6b8762'], floor: ['#3b4a2e', '#232c1d'], accent: '#c9b35a', door: '#182014', crate: ['#6b5332', '#4e3c24'], foliage: true },
+    snow: { sky: ['#c7dff0', '#eef5fa'], wall: ['#edf2f6', '#cdd8e1'], blocks: ['#f4f7fa', '#e5ecf1', '#d9e2ea'], floor: ['#e2e9ee', '#b8c4ce'], accent: '#5aa0d8', door: '#5d6b78', crate: ['#a3b6c5', '#8195a5'] },
+    sky: { sky: ['#ff8f57', '#ffd38a'], wall: ['#9a6450', '#6a4237'], blocks: ['#a06b55', '#94604c', '#8a5847'], floor: ['#3d2b26', '#211715'], accent: '#ffcf6b', door: '#2a1a16', crate: ['#5a3f2e', '#432f22'] },
+    night: { sky: ['#0b1024', '#1a2246'], wall: ['#273152', '#151b30'], blocks: ['#28335a', '#1f2847', '#2c3964'], floor: ['#10142a', '#07090f'], accent: '#4dfff0', door: '#04060c', crate: ['#2a2f4a', '#1b1f33'], sign: '#ff3fa4' },
+    neon: { sky: ['#2a0f3d', '#6d1e6b'], wall: ['#4a1d55', '#2a1033'], blocks: ['#52205e', '#45194f', '#5c2668'], floor: ['#1c0a22', '#0e0512'], accent: '#ff3fa4', door: '#0b0410', crate: ['#3a1446', '#280d31'], sign: '#3dffe0' },
+  };
+
+  function paintScene(x, W, H, P, rnd) {
+    const grad = (stops, y0, y1) => { const g = x.createLinearGradient(0, y0, 0, y1); stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c)); return g; };
+    const top = H * 0.2, horizon = H * 0.66, px = Math.max(1, Math.round(W / 420));
+    x.fillStyle = grad(P.sky, 0, top); x.fillRect(0, 0, W, top);
+    x.fillStyle = grad(P.wall, top, horizon); x.fillRect(0, top, W, horizon - top);
+    // wall blocks
+    const rows = 7, bh = (horizon - top) / rows, bw = W / 6;
+    for (let j = 0; j < rows; j++) for (let i = -1; i < 7; i++) {
+      x.globalAlpha = 0.35 + rnd() * 0.4;
+      x.fillStyle = P.blocks[Math.floor(rnd() * P.blocks.length)];
+      x.fillRect(i * bw + (j % 2 ? bw / 2 : 0) + px, top + j * bh + px, bw - 2 * px, bh - 2 * px);
+    }
+    x.globalAlpha = 1;
+    // doorway with inner shadow
+    const dx = W * 0.08, dw = W * 0.2, dy = top + (horizon - top) * 0.18;
+    x.fillStyle = P.door; x.fillRect(dx, dy, dw, horizon - dy);
+    x.fillStyle = 'rgba(255,255,255,.06)'; x.fillRect(dx - 3 * px, dy - 3 * px, dw + 6 * px, 3 * px);
+    x.fillStyle = grad(['rgba(0,0,0,0)', 'rgba(0,0,0,.35)'], dy, horizon); x.fillRect(dx, dy, dw, horizon - dy);
+    // neon sign
+    if (P.sign) {
+      x.save(); x.shadowColor = P.sign; x.shadowBlur = W / 40; x.fillStyle = P.sign;
+      x.fillRect(W * 0.62, top + bh * 0.8, W * 0.22, Math.max(2, H * 0.012)); x.fillRect(W * 0.62, top + bh * 1.4, W * 0.14, Math.max(2, H * 0.012));
+      x.restore();
+    }
+    // floor with perspective lines
+    x.fillStyle = grad(P.floor, horizon, H); x.fillRect(0, horizon, W, H - horizon);
+    x.strokeStyle = 'rgba(255,255,255,.06)'; x.lineWidth = px;
+    const vx = W / 2, vy = horizon - H * 0.35;
+    for (let i = -6; i <= 6; i++) {
+      const xb = W / 2 + i * W * 0.18;
+      const t = (horizon - vy) / (H - vy);
+      x.beginPath(); x.moveTo(vx + (xb - vx) * t, horizon); x.lineTo(xb, H); x.stroke();
+    }
+    for (let k = 1; k < 5; k++) { const y = horizon + (H - horizon) * Math.pow(k / 5, 1.6); x.beginPath(); x.moveTo(0, y); x.lineTo(W, y); x.stroke(); }
+    // accent trim at the base of the wall
+    x.fillStyle = P.accent; x.fillRect(0, horizon - Math.max(2, H * 0.012), W, Math.max(2, H * 0.012));
+    // crate
+    const cx0 = W * 0.66, cw = W * 0.24, cy0 = horizon - H * 0.16, ch = H * 0.24;
+    x.fillStyle = 'rgba(0,0,0,.28)'; x.fillRect(cx0 + W * 0.02, cy0 + ch, cw, H * 0.025);
+    x.fillStyle = grad(P.crate, cy0, cy0 + ch); x.fillRect(cx0, cy0, cw, ch);
+    x.strokeStyle = 'rgba(0,0,0,.35)'; x.lineWidth = 2 * px;
+    x.strokeRect(cx0 + px, cy0 + px, cw - 2 * px, ch - 2 * px);
+    x.beginPath(); x.moveTo(cx0, cy0); x.lineTo(cx0 + cw, cy0 + ch); x.moveTo(cx0 + cw, cy0); x.lineTo(cx0, cy0 + ch); x.stroke();
+    // foliage
+    if (P.foliage) {
+      for (let i = 0; i < 40; i++) {
+        x.fillStyle = ['#4f7a3f', '#2e4b28', '#6b9a4d', '#233a20'][i % 4]; x.globalAlpha = 0.55 + rnd() * 0.4;
+        const fx = rnd() < 0.5 ? rnd() * W * 0.3 : W * 0.7 + rnd() * W * 0.3;
+        x.beginPath(); x.ellipse(fx, top + rnd() * H * 0.25, W * (0.03 + rnd() * 0.06), H * (0.02 + rnd() * 0.04), rnd() * 3, 0, Math.PI * 2); x.fill();
+      }
+      x.globalAlpha = 1;
+    }
+    // soft vignette
+    const v = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+    v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,.35)');
+    x.fillStyle = v; x.fillRect(0, 0, W, H);
+  }
+
   /** Procedural backgrounds (no game assets), cached per size. */
   function background(type, W, H) {
     if (type === 'custom' && customBg) return coverImage(customBg, W, H);
@@ -439,65 +510,76 @@
     const x = c.getContext('2d');
     let seed = 1337;
     const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    const grad = (stops, x0, y0, x1, y1) => { const gr = x.createLinearGradient(x0, y0, x1, y1); stops.forEach(([o, col]) => gr.addColorStop(o, col)); return gr; };
-    const blocks = (cols, rows, colors, jitter) => {
-      const bw = W / cols, bh = H / rows;
-      for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
-        x.fillStyle = colors[Math.floor(rnd() * colors.length)];
-        x.globalAlpha = jitter + rnd() * (1 - jitter);
-        x.fillRect(i * bw + (j % 2 ? bw / 2 : 0) - bw / 2, j * bh, bw - Math.max(1, W / 400), bh - Math.max(1, W / 400));
-      }
-      x.globalAlpha = 1;
-    };
-    switch (type) {
-      case 'range':
-        x.fillStyle = grad([[0, '#5b6168'], [0.62, '#3e4349'], [0.62, '#2a2e33'], [1, '#1b1e21']], 0, 0, 0, H); x.fillRect(0, 0, W, H);
-        x.strokeStyle = 'rgba(0,0,0,.25)'; x.lineWidth = Math.max(1, W / 600);
-        for (let i = 1; i < 6; i++) { x.beginPath(); x.moveTo(i * W / 6, 0); x.lineTo(i * W / 6, H * 0.62); x.stroke(); }
-        x.fillStyle = '#d9a441'; x.fillRect(0, H * 0.6, W, H * 0.02);
-        x.fillStyle = 'rgba(255,255,255,.08)'; x.fillRect(W * 0.12, H * 0.18, W * 0.2, H * 0.3); x.fillRect(W * 0.66, H * 0.22, W * 0.18, H * 0.26);
-        break;
-      case 'desert':
-        x.fillStyle = grad([[0, '#f6e2b8'], [1, '#e2b778']], 0, 0, 0, H); x.fillRect(0, 0, W, H);
-        blocks(7, 9, ['#d9ae74', '#cf9f63', '#e3bd86', '#c79459'], 0.55);
-        x.fillStyle = 'rgba(120,70,30,.25)'; x.fillRect(0, H * 0.78, W, H * 0.22);
-        break;
-      case 'jungle':
-        x.fillStyle = grad([[0, '#3d5a35'], [1, '#1d2d1b']], 0, 0, 0, H); x.fillRect(0, 0, W, H);
-        for (let i = 0; i < 90; i++) { x.fillStyle = ['#4f7a3f', '#2e4b28', '#6b9a4d', '#233a20'][i % 4]; x.globalAlpha = 0.5 + rnd() * 0.5; x.beginPath(); x.ellipse(rnd() * W, rnd() * H, W * (0.03 + rnd() * 0.08), H * (0.02 + rnd() * 0.05), rnd() * 3, 0, Math.PI * 2); x.fill(); }
-        x.globalAlpha = 1;
-        break;
-      case 'snow':
-        x.fillStyle = grad([[0, '#f4f8fb'], [0.55, '#dfe8ef'], [1, '#c6d3dd']], 0, 0, 0, H); x.fillRect(0, 0, W, H);
-        blocks(5, 6, ['#ffffff', '#eef3f7', '#dde6ed'], 0.6);
-        break;
-      case 'sky':
-        x.fillStyle = grad([[0, '#4f95e8'], [0.6, '#b8dcff'], [0.6, '#8d8f7c'], [1, '#5f6152']], 0, 0, 0, H); x.fillRect(0, 0, W, H);
-        x.fillStyle = 'rgba(255,255,255,.75)';
-        for (let i = 0; i < 6; i++) { x.beginPath(); x.ellipse(rnd() * W, H * (0.1 + rnd() * 0.35), W * (0.08 + rnd() * 0.1), H * 0.03, 0, 0, Math.PI * 2); x.fill(); }
-        break;
-      case 'night':
-        x.fillStyle = grad([[0, '#141a33'], [1, '#07090f']], 0, 0, 0, H); x.fillRect(0, 0, W, H);
-        blocks(6, 8, ['#1a2140', '#0f1428', '#232c52'], 0.5);
-        break;
-      case 'neon':
-        x.fillStyle = grad([[0, '#2a0f3d'], [0.5, '#6d1e6b'], [1, '#e0457b']], 0, 0, W, H); x.fillRect(0, 0, W, H);
-        x.fillStyle = 'rgba(0,255,230,.12)';
-        for (let i = 0; i < 8; i++) x.fillRect(0, rnd() * H, W, H * 0.01);
-        break;
-      case 'split':
-        x.fillStyle = '#f2f2f2'; x.fillRect(0, 0, W / 2, H);
-        x.fillStyle = '#0b0b0b'; x.fillRect(W / 2, 0, W / 2, H);
-        x.fillStyle = '#7a7a7a'; x.fillRect(0, H * 0.75, W, H * 0.25);
-        break;
-      case 'light':
-        x.fillStyle = '#c9c2b2'; x.fillRect(0, 0, W, H); break;
-      default:
-        x.fillStyle = '#1b1e1f'; x.fillRect(0, 0, W, H);
-    }
+    if (SCENES[type]) paintScene(x, W, H, SCENES[type], rnd);
+    else if (type === 'split') {
+      x.fillStyle = '#f2f2f2'; x.fillRect(0, 0, W / 2, H);
+      x.fillStyle = '#0b0b0b'; x.fillRect(W / 2, 0, W / 2, H);
+      x.fillStyle = '#7a7a7a'; x.fillRect(0, H * 0.75, W, H * 0.25);
+    } else { x.fillStyle = type === 'light' ? '#c9c2b2' : '#1b1e1f'; x.fillRect(0, 0, W, H); }
     bgCache.set(key, c);
-    if (bgCache.size > 24) bgCache.delete(bgCache.keys().next().value);
+    if (bgCache.size > 48) bgCache.delete(bgCache.keys().next().value);
     return c;
+  }
+
+  // ---- your own VALORANT screenshot as the backdrop (stays on this device) ----
+  const K_SHOT = 'cf.screenshot.v1';
+  const SHOT_CROP = 960; // keep a centre crop at native resolution: enough for 1× on large screens, small enough to store
+
+  /**
+   * Draws the screenshot at true scale: one screenshot pixel = one game pixel = `zoom` device pixels, centred on the
+   * screenshot's centre (where the in-game crosshair is). So at 1× the crosshair sits on the scene exactly as in game.
+   */
+  function drawScreenshot(ctx, W, H, zoom) {
+    ctx.fillStyle = '#1b1e1f'; ctx.fillRect(0, 0, W, H);
+    const z = zoom || 1;
+    ctx.imageSmoothingEnabled = z < 3;
+    ctx.drawImage(customBg, Math.round(W / 2 - (customBg.width / 2) * z), Math.round(H / 2 - (customBg.height / 2) * z), customBg.width * z, customBg.height * z);
+    ctx.imageSmoothingEnabled = true;
+  }
+
+  function setScreenshot(img, persist) {
+    const c = document.createElement('canvas');
+    const w = Math.min(img.naturalWidth || img.width, SHOT_CROP), hgt = Math.min(img.naturalHeight || img.height, SHOT_CROP);
+    c.width = w; c.height = hgt;
+    c.getContext('2d').drawImage(img, ((img.naturalWidth || img.width) - w) / 2, ((img.naturalHeight || img.height) - hgt) / 2, w, hgt, 0, 0, w, hgt);
+    customBg = c;
+    if (persist) {
+      try { localStorage.setItem(K_SHOT, c.toDataURL('image/jpeg', 0.88)); } catch (e) { toast('Screenshot loaded, but too big to remember after a refresh'); }
+    }
+    $$('option[value=custom]').forEach(o => { o.disabled = false; });
+    $$('.shot-clear').forEach(b => { b.hidden = false; });
+  }
+
+  function loadScreenshot(file, done) {
+    const img = new Image();
+    img.onload = () => {
+      setScreenshot(img, true);
+      URL.revokeObjectURL(img.src);
+      toast('Screenshot loaded — shown at true pixel scale, and it never leaves your device');
+      if (done) done();
+    };
+    img.onerror = () => toast('Could not read that image');
+    img.src = URL.createObjectURL(file);
+  }
+
+  function clearScreenshot() {
+    customBg = null;
+    try { localStorage.removeItem(K_SHOT); } catch (e) { /* ignore */ }
+    $$('option[value=custom]').forEach(o => { o.disabled = true; });
+    $$('.shot-clear').forEach(b => { b.hidden = true; });
+    if (view.bg === 'custom') view.bg = 'range';
+    if (genOpts.bg === 'custom') { genOpts.bg = 'range'; saveGen(); $('#genBg').value = 'range'; }
+    syncToolbar(); drawPreview(); renderHand(false); genRender();
+  }
+
+  function restoreScreenshot(done) {
+    let url = null;
+    try { url = localStorage.getItem(K_SHOT); } catch (e) { /* ignore */ }
+    if (!url) { done(); return; }
+    const img = new Image();
+    img.onload = () => { setScreenshot(img, false); done(); };
+    img.onerror = () => done();
+    img.src = url;
   }
 
   function coverImage(img, W, H) {
@@ -550,11 +632,7 @@
     $('#gridToggle').addEventListener('change', e => { view.grid = e.target.checked; syncToolbar(); drawPreview(); });
     $('#bgFile').addEventListener('change', e => {
       const f = e.target.files[0];
-      if (!f) return;
-      const img = new Image();
-      img.onload = () => { customBg = img; $('#bgCustomOpt').disabled = false; view.bg = 'custom'; syncToolbar(); drawPreview(); toast('Screenshot loaded — it never leaves your device'); };
-      img.onerror = () => toast('Could not read that image');
-      img.src = URL.createObjectURL(f);
+      if (f) loadScreenshot(f, () => { view.bg = 'custom'; syncToolbar(); drawPreview(); });
       e.target.value = '';
     });
     const sm = $('#simMove'), sf = $('#simFire');
@@ -586,7 +664,7 @@
     if (view.bg === 'custom' && !customBg) view.bg = 'range';
     $('#bgSelect').value = view.bg;
     $('#gridToggle').checked = view.grid;
-    store.set(K_VIEW, { mode: view.mode, zoom: view.zoom, bg: view.bg === 'custom' ? 'range' : view.bg, grid: view.grid });
+    store.set(K_VIEW, { mode: view.mode, zoom: view.zoom, bg: view.bg, grid: view.grid });
   }
 
   // ------------------------------------------------------------------ actions
@@ -698,111 +776,238 @@
 
   // ------------------------------------------------------------------ generator (home page)
   const GEN = window.VGen;
-  const K_GEN = 'cf.gen.v1';
-  const genOpts = Object.assign({ style: 'any', size: 'any', color: 'any', preset: 'any', variation: 'light', bg: 'range' }, store.get(K_GEN, {}));
+  const K_GEN = 'cf.gen2.v1', K_LIKES = 'cf.likes.v1';
+  const genOpts = Object.assign({ mode: 35, size: 'any', color: 'any', preset: '', variation: 'light', bg: 'range', zoom: 'fit', filtersOpen: false },
+    store.get(K_GEN, {}));
   const genCanvas = $('#genCanvas');
-  let genCur = null;          // { code, name, basedOn }
-  const genHist = [];         // most recent first
+  let hand = [];              // [{ code, name, recipe, analysis }]
+  let sel = 0;                // selected card
+  const prevHands = [];       // for "previous hand"
+  const recentHashes = [];    // novelty: skip what was just shown
+  const locks = { color: null, shape: null }; // style snapshots
   let rolling = false;
+  const saveGen = () => store.set(K_GEN, genOpts);
 
-  function genSetCurrent(g, addToHistory) {
-    genCur = { code: C.encode(g.profile), name: g.name, basedOn: g.basedOn || null };
-    if (addToHistory) {
-      genHist.unshift(genCur);
-      if (genHist.length > 12) genHist.pop();
-    }
-  }
+  const toCard = g => ({ code: C.encode(g.profile), name: g.name, recipe: g.recipe, shape: g.shape, analysis: g.analysis || GEN.analyze(g.profile.primary) });
+  const cardProfile = c => C.decode(c.code).profile;
+  const savedCodes = () => new Set(store.get(K_SAVED, []).map(x => x.code));
 
-  function buildGenOptions() {
-    const chipRow = (el, items, key, after) => {
-      el.innerHTML = '';
-      for (const it of items) {
-        el.append(h('button', { type: 'button', class: (genOpts[key] === it.id ? 'active' : '') + (it.label ? '' : ' swatch-chip'), title: it.title || null, 'aria-label': it.title || null,
-          onclick: () => { genOpts[key] = it.id; store.set(K_GEN, genOpts); buildGenOptions(); if (after) after(); } }, it.dot ? h('span', { class: 'cdot', style: `background:${it.dot}` }) : null, it.label));
-      }
+  function dealOpts() {
+    return {
+      mode: genOpts.mode / 100, size: genOpts.size, color: genOpts.color,
+      preset: genOpts.preset || null, variation: genOpts.variation,
+      lockColor: locks.color, lockShape: locks.shape && locks.shape.style, lockShapeLabel: locks.shape && locks.shape.label,
+      likes: store.get(K_LIKES, {}), avoid: new Set(recentHashes),
     };
-    chipRow($('#genStyle'), GEN.STYLES, 'style');
-    const presetMode = genOpts.style === 'preset';
-    $('#genSize').closest('.opt').hidden = presetMode;
-    chipRow($('#genSize'), GEN.SIZES, 'size');
-    chipRow($('#genColor'), [{ id: 'any', label: 'Any' }]
-      .concat(C.PRESET_COLORS.map((c, i) => ({ id: i, label: '', dot: '#' + c.hex, title: c.name })))
-      .concat([{ id: 'custom', label: 'Custom', dot: 'conic-gradient(red,yellow,lime,cyan,blue,magenta,red)' }]), 'color');
-
-    // preset picker + variation, only for "From a preset"
-    let pr = $('#genPresetOpt');
-    if (!pr) {
-      pr = h('div', { class: 'opt', id: 'genPresetOpt' }, h('span', { class: 'label' }, 'Preset'),
-        h('div', { class: 'preset-pick' }, h('select', { id: 'genPreset', 'aria-label': 'Preset to start from' }), h('div', { class: 'chips', id: 'genVar' })));
-      $('#genSize').closest('.opt').after(pr);
-      const sel = $('#genPreset', pr);
-      sel.append(h('option', { value: 'any' }, 'Any preset'));
-      const cats = Object.fromEntries(LIB.CATEGORIES.map(c => [c.id, c.label]));
-      const groups = {};
-      for (const p of GEN.presetPool()) (groups[p.cat] = groups[p.cat] || []).push(p);
-      for (const [cat, list] of Object.entries(groups)) sel.append(h('optgroup', { label: cats[cat] || cat }, list.map(p => h('option', { value: p.name }, p.name))));
-      sel.addEventListener('change', () => { genOpts.preset = sel.value; store.set(K_GEN, genOpts); roll(); });
-    }
-    pr.hidden = !presetMode;
-    $('#genPreset').value = genOpts.preset;
-    if ($('#genPreset').value !== genOpts.preset) { genOpts.preset = 'any'; $('#genPreset').value = 'any'; }
-    chipRow($('#genVar'), GEN.VARIATIONS, 'variation');
   }
 
   function roll() {
     if (rolling) return;
     rolling = true;
-    const btn = $('#rollBtn');
-    btn.classList.add('spin');
-    let n = 0;
-    const tick = () => {
-      const g = GEN.generate(genOpts);
-      if (++n < 6) { genSetCurrent(g, false); genRender(); setTimeout(tick, 45); return; }
-      genSetCurrent(g, true);
-      genRender();
-      rolling = false;
-      setTimeout(() => btn.classList.remove('spin'), 350);
-    };
-    tick();
+    ['#rollBtn', '#rollBtnM'].forEach(id => $(id).classList.add('spin'));
+    if (hand.length) { prevHands.push({ hand, sel }); if (prevHands.length > 15) prevHands.shift(); }
+    hand = GEN.deal(dealOpts()).map(toCard);
+    hand.forEach(c => recentHashes.push(c.analysis.hash));
+    while (recentHashes.length > 36) recentHashes.shift();
+    sel = 0;
+    renderHand(true);
+    genRender();
+    setTimeout(() => { rolling = false; ['#rollBtn', '#rollBtnM'].forEach(id => $(id).classList.remove('spin')); }, 400);
+  }
+
+  function prevHand() {
+    const p = prevHands.pop();
+    if (!p) { toast('No earlier hand yet'); return; }
+    hand = p.hand; sel = p.sel;
+    renderHand(true); genRender();
+  }
+
+  function select(i) {
+    if (!hand[i]) return;
+    sel = i;
+    $$('#genHand .pcard').forEach((el, k) => el.classList.toggle('selected', k === i));
+    genRender();
+  }
+
+  function toggleHeart(i) {
+    const c = hand[i];
+    if (!c) return;
+    let list = store.get(K_SAVED, []);
+    const likes = store.get(K_LIKES, {});
+    if (list.some(x => x.code === c.code)) {
+      list = list.filter(x => x.code !== c.code);
+      if (c.recipe && likes[c.recipe]) likes[c.recipe]--;
+      toast(`Removed “${c.name}” from Saved`);
+    } else {
+      list.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: c.name, code: c.code, created: new Date().toISOString() });
+      if (c.recipe) likes[c.recipe] = (likes[c.recipe] || 0) + 1;
+      toast(`Saved “${c.name}” — future rolls lean towards shapes you like`);
+    }
+    store.set(K_SAVED, list); store.set(K_LIKES, likes);
+    updateSavedCount();
+    renderHand(false); genRender();
+  }
+
+  function renderHand(animate) {
+    const wrap = $('#genHand');
+    wrap.innerHTML = '';
+    const saved = savedCodes();
+    hand.forEach((c, i) => {
+      const canvas = h('canvas', {});
+      const a = c.analysis;
+      const heart = h('button', { class: 'pc-heart' + (saved.has(c.code) ? ' on' : ''), type: 'button', title: saved.has(c.code) ? 'Remove from Saved' : 'Save', 'aria-label': (saved.has(c.code) ? 'Unsave ' : 'Save ') + c.name,
+        onclick: e => { e.stopPropagation(); toggleHeart(i); } }, saved.has(c.code) ? '♥' : '♡');
+      const card = h('div', { class: 'pcard' + (i === sel ? ' selected' : '') + (animate ? ' deal' : ''), role: 'button', tabindex: 0, 'aria-label': `${i + 1}: ${c.name}`,
+        style: animate ? `animation-delay:${i * 45}ms` : null,
+        onclick: () => select(i), onkeydown: e => { if (e.key === 'Enter') select(i); } },
+        canvas, h('span', { class: 'pc-num' }, String(i + 1)), heart,
+        h('div', { class: 'pc-body' }, h('span', { class: 'pc-name', title: c.name }, c.name),
+          h('div', { class: 'pc-tags' }, a.badges.includes('Ranked-ready') ? h('span', { class: 'ranked' }, 'Ranked') : null, a.badges.includes('Fun') ? h('span', { class: 'fun' }, 'Fun') : null)));
+      wrap.append(card);
+      requestAnimationFrame(() => cardThumb(canvas, cardProfile(c)));
+    });
+  }
+
+  /** Card thumbnail on the chosen backdrop, auto-fit. */
+  function cardThumb(canvas, prof) {
+    sizeCanvas(canvas);
+    const W = canvas.width;
+    if (!W) return;
+    const ext = Math.max(3, V.extent(prof.primary, {}));
+    renderScene(canvas, prof, { mode: 'primary', zoom: clamp(Math.floor((W * 0.34) / ext), 1, 12), bg: genOpts.bg });
   }
 
   function genRender() {
-    if (!genCur) return;
+    const c = hand[sel];
+    if (!c) return;
     sizeCanvas(genCanvas);
-    const prof = C.decode(genCur.code).profile;
+    const prof = cardProfile(c);
     const W = genCanvas.width;
+    let z = 1;
     if (W) {
       const ext = Math.max(3, V.extent(prof.primary, {}));
-      const z = clamp(Math.floor((W * 0.3) / ext), 2, 16);
+      z = genOpts.zoom === 'fit' ? clamp(Math.floor((W * 0.3) / ext), 2, 16) : +genOpts.zoom;
       renderScene(genCanvas, prof, { mode: 'primary', zoom: z, bg: genOpts.bg });
     }
-    $('#genName').textContent = genCur.name;
-    $('#genCode').textContent = genCur.code;
-    const hist = $('#genHistory');
-    hist.innerHTML = '';
-    $('#genHistoryWrap').hidden = genHist.length < 2;
-    for (const it of genHist) {
-      const c = h('canvas', {});
-      hist.append(h('button', { type: 'button', class: it === genCur ? 'active' : '', title: it.name, 'aria-label': 'Back to ' + it.name,
-        onclick: () => { genCur = it; genRender(); } }, c));
-      requestAnimationFrame(() => thumb(c, C.decode(it.code).profile, 'primary'));
+    $('#genInsetWrap').hidden = z === 1;
+    if (z !== 1) { const inset = $('#genInset'); sizeCanvas(inset); renderScene(inset, prof, { mode: 'primary', zoom: 1, bg: genOpts.bg }); }
+    $$('#genZoom button').forEach(b => b.classList.toggle('active', b.dataset.zoom === String(genOpts.zoom)));
+    const a = c.analysis;
+    $('#genName').textContent = c.name;
+    const badges = $('#genBadges'); badges.innerHTML = '';
+    if (a.badges.includes('Ranked-ready')) badges.append(h('span', { class: 'badge-pill ranked', title: 'Small, clear centre, readable on most maps' }, 'Ranked-ready'));
+    if (a.badges.includes('Fun')) badges.append(h('span', { class: 'badge-pill fun', title: 'An unusual shape' }, 'Fun'));
+    const sc = $('#genScores'); sc.innerHTML = '';
+    sc.append(h('span', {}, 'Practical'), h('div', { class: 'bar p' }, h('i', { style: `width:${a.practical}%` })), h('b', {}, String(a.practical)),
+      h('span', {}, 'Interesting'), h('div', { class: 'bar i' }, h('i', { style: `width:${a.interest}%` })), h('b', {}, String(a.interest)));
+    $('#genReasons').textContent = a.reasons.length ? a.reasons.join(' · ') : '';
+    $('#genCode').textContent = c.code;
+    const on = savedCodes().has(c.code);
+    const hb = $('#genHeart'); hb.textContent = on ? '♥ Saved' : '♡ Save'; hb.setAttribute('aria-pressed', String(on));
+    syncLocks();
+  }
+
+  function syncLocks() {
+    const lc = $('#lockColor'), ls = $('#lockShape');
+    lc.setAttribute('aria-pressed', String(!!locks.color));
+    ls.setAttribute('aria-pressed', String(!!locks.shape));
+    lc.textContent = locks.color ? `🔒 Colour: ${colorLabel(locks.color)}` : '🔓 Lock colour';
+    ls.textContent = locks.shape ? '🔒 Shape locked' : '🔓 Lock shape';
+    lc.title = locks.color ? 'Click to unlock' : 'Keep the selected card\'s colour on the next rolls';
+    ls.title = locks.shape ? 'Click to unlock' : 'Next rolls are variations of the selected card\'s shape';
+  }
+  function colorLabel(st) { const c = C.effectiveColor(st); return c.custom ? '#' + c.hex : C.PRESET_COLORS[st.colorIndex].name; }
+
+  function buildGenOptions() {
+    const chipRow = (el, items, key) => {
+      el.innerHTML = '';
+      for (const it of items) {
+        el.append(h('button', { type: 'button', class: (genOpts[key] === it.id ? 'active' : '') + (it.label ? '' : ' swatch-chip'), title: it.title || null, 'aria-label': it.title || null,
+          onclick: () => { genOpts[key] = it.id; saveGen(); buildGenOptions(); } }, it.dot ? h('span', { class: 'cdot', style: `background:${it.dot}` }) : null, it.label));
+      }
+    };
+    chipRow($('#genSize'), GEN.SIZES, 'size');
+    chipRow($('#genColor'), [{ id: 'any', label: 'Any' }]
+      .concat(C.PRESET_COLORS.map((c, i) => ({ id: i, label: '', dot: '#' + c.hex, title: c.name })))
+      .concat([{ id: 'custom', label: 'Custom', dot: 'conic-gradient(red,yellow,lime,cyan,blue,magenta,red)' }]), 'color');
+    const ps = $('#genPreset');
+    if (!ps.options.length) {
+      ps.append(h('option', { value: '' }, 'Nothing — fresh shapes'), h('option', { value: 'any' }, 'Any preset'));
+      const cats = Object.fromEntries(LIB.CATEGORIES.map(c => [c.id, c.label]));
+      const groups = {};
+      for (const p of GEN.presetPool()) (groups[p.cat] = groups[p.cat] || []).push(p);
+      for (const [cat, list] of Object.entries(groups)) ps.append(h('optgroup', { label: cats[cat] || cat }, list.map(p => h('option', { value: p.name }, p.name))));
+      ps.addEventListener('change', () => { genOpts.preset = ps.value; saveGen(); buildGenOptions(); roll(); });
     }
+    ps.value = genOpts.preset;
+    if (ps.value !== genOpts.preset) { genOpts.preset = ''; ps.value = ''; }
+    chipRow($('#genVar'), GEN.VARIATIONS, 'variation');
+    $$('#genVar button').forEach(b => { b.disabled = !genOpts.preset; });
+    $('#genSize').closest('.opt').style.opacity = genOpts.preset ? '.45' : '';
   }
 
   function initGenerator() {
     buildGenOptions();
+    const f = $('#genFilters');
+    f.open = !!genOpts.filtersOpen || !!genOpts.preset;
+    f.addEventListener('toggle', () => { genOpts.filtersOpen = f.open; saveGen(); });
     const bg = $('#genBg');
     BG.forEach(([id, name]) => bg.append(h('option', { value: id }, name)));
-    bg.value = BG.some(b => b[0] === genOpts.bg) ? genOpts.bg : 'range';
-    bg.addEventListener('change', () => { genOpts.bg = bg.value; store.set(K_GEN, genOpts); genRender(); });
+    bg.append(h('option', { value: 'custom', disabled: !customBg }, 'My VALORANT screenshot'));
+    bg.value = BG.some(b => b[0] === genOpts.bg) || (genOpts.bg === 'custom' && customBg) ? genOpts.bg : 'range';
+    bg.addEventListener('change', () => { genOpts.bg = bg.value; saveGen(); renderHand(false); genRender(); });
+    $$('.shot-input').forEach(inp => inp.addEventListener('change', e => {
+      const f = e.target.files[0];
+      if (f) loadScreenshot(f, () => { genOpts.bg = 'custom'; saveGen(); bg.value = 'custom'; renderHand(false); genRender(); });
+      e.target.value = '';
+    }));
+    const zs = $('#genZoom');
+    [['1', '1×'], ['2', '2×'], ['4', '4×'], ['8', '8×'], ['fit', 'Fit']].forEach(([v, l]) =>
+      zs.append(h('button', { type: 'button', 'data-zoom': v, title: v === '1' ? 'Actual size: 1 crosshair pixel = 1 screen pixel' : v === 'fit' ? 'Zoom to fit the crosshair' : `${v}× zoom` }, l)));
+    zs.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; genOpts.zoom = b.dataset.zoom; saveGen(); genRender(); });
+    const dial = $('#genMode');
+    dial.value = genOpts.mode;
+    dial.addEventListener('change', () => { genOpts.mode = +dial.value; saveGen(); roll(); });
     $('#rollBtn').addEventListener('click', roll);
-    $('#genCopy').addEventListener('click', () => genCur && copy(genCur.code, 'Code copied — paste it in VALORANT', $('#genCode')));
-    $('#genSave').addEventListener('click', () => genCur && openSave(genCur.code, genCur.name));
-    $('#genEdit').addEventListener('click', () => { if (!genCur) return; loadProfile(C.decode(genCur.code).profile); location.hash = '#/editor'; });
-    // first visit: start on the Tick Cross
-    const start = LIB.PRESETS.find(p => p.name === 'Tick Cross');
-    genSetCurrent({ profile: C.decode(start.code).profile, name: start.name, basedOn: start.name }, true);
+    $('#rollBtnM').addEventListener('click', roll);
+    $('#prevHand').addEventListener('click', prevHand);
+    const copyCur = () => hand[sel] && copy(hand[sel].code, 'Code copied — paste it in VALORANT', $('#genCode'));
+    $('#genCopy').addEventListener('click', copyCur);
+    $('#genCopyM').addEventListener('click', copyCur);
+    $('#genHeart').addEventListener('click', () => toggleHeart(sel));
+    $('#genEdit').addEventListener('click', () => { if (!hand[sel]) return; loadProfile(cardProfile(hand[sel])); location.hash = '#/editor'; });
+    $('#lockColor').addEventListener('click', () => {
+      locks.color = locks.color ? null : hand[sel] && C.clone(cardProfile(hand[sel]).primary);
+      syncLocks(); if (locks.color) toast('Colour locked — roll to see new shapes in it');
+    });
+    $('#lockShape').addEventListener('click', () => {
+      const c = hand[sel];
+      const rc = c && GEN.RECIPES.find(x => x.id === c.recipe && !x.preset);
+      locks.shape = locks.shape || !c ? null : {
+        style: C.clone(cardProfile(c).primary),
+        // shape name without its colour / variant suffix, e.g. "Nested Box"
+        label: c.shape || (rc ? rc.label : c.name),
+      };
+      syncLocks(); if (locks.shape) toast('Shape locked — roll for variations of it');
+    });
+    // first hand: the Tick Cross + five fresh picks
+    const tick = LIB.PRESETS.find(p => p.name === 'Tick Cross');
+    const tp = C.decode(tick.code).profile;
+    hand = [{ code: tick.code, name: tick.name, recipe: 'preset', shape: tick.name, analysis: GEN.analyze(tp.primary) }]
+      .concat(GEN.deal(Object.assign(dealOpts(), { avoid: new Set([GEN.analyze(tp.primary).hash]) }), null, 5).map(toCard));
+    hand.forEach(c => recentHashes.push(c.analysis.hash));
+    renderHand(true);
     if (window.ResizeObserver) new ResizeObserver(() => { if (!$('#view-generate').hidden) genRender(); }).observe(genCanvas);
+  }
+
+  /** Roll variations of a library preset (Library → Variations). */
+  function rollPreset(name) {
+    genOpts.preset = name;
+    if (genOpts.variation === 'none') genOpts.variation = 'light';
+    saveGen(); buildGenOptions();
+    $('#genFilters').open = true;
+    location.hash = '#/generate';
+    roll();
   }
 
   // ------------------------------------------------------------------ library
@@ -831,8 +1036,7 @@
           h('button', { class: 'btn small', type: 'button', onclick: () => { loadProfile(C.decode(p.code).profile); location.hash = '#/editor'; toast(`Loaded “${p.name}”`); } }, 'Edit'),
           h('button', { class: 'btn ghost small', type: 'button', onclick: () => copy(p.code, `Copied “${p.name}”`) }, 'Copy code'),
           p.cat !== 'split' && p.name !== 'Factory Default' ? h('button', { class: 'btn ghost small', type: 'button', title: 'Roll variations of this crosshair on the Generate page', onclick: () => {
-            Object.assign(genOpts, { style: 'preset', preset: p.name, variation: genOpts.variation === 'none' ? 'light' : genOpts.variation });
-            store.set(K_GEN, genOpts); buildGenOptions(); location.hash = '#/generate'; roll();
+            rollPreset(p.name);
           } }, '🎲 Variations') : null,
           h('button', { class: 'btn ghost small', type: 'button', onclick: () => openSave(p.code, p.name) }, 'Save')))));
       requestAnimationFrame(() => thumb(canvas, prof, 'primary'));
@@ -998,7 +1202,7 @@
     $$('.view').forEach(v => { v.hidden = v.dataset.view !== r; });
     $$('.nav a').forEach(a => a.classList.toggle('active', a.dataset.route === r));
     if (r === 'editor') requestAnimationFrame(() => { sizeCanvas(); drawPreview(); });
-    if (r === 'generate') requestAnimationFrame(genRender);
+    if (r === 'generate') requestAnimationFrame(() => { renderHand(false); genRender(); });
     if (r === 'library') renderLibrary();
     if (r === 'saved') renderSaved();
     if (r === 'inspect') { if (!$('#inspectInput').value) $('#inspectInput').value = C.encode(profile); renderInspector(); }
@@ -1024,12 +1228,19 @@
     $('#randomBtn').addEventListener('click', randomize);
     $('#resetBtn').addEventListener('click', () => { loadProfile(C.defaultProfile()); toast("Reset to VALORANT's factory crosshair"); });
     $('#importBtn').addEventListener('click', importFromInput);
+    $$('.shot-clear').forEach(b => b.addEventListener('click', clearScreenshot));
     $('#importInput').addEventListener('keydown', e => { if (e.key === 'Enter') importFromInput(); });
     $('#inspectInput').addEventListener('input', renderInspector);
     $('#exportSaved').addEventListener('click', exportSaved);
     $('#importSaved').addEventListener('change', e => { if (e.target.files[0]) importSaved(e.target.files[0]); e.target.value = ''; });
     document.addEventListener('keydown', e => {
-      if (e.key === ' ' && !$('#view-generate').hidden && !/INPUT|TEXTAREA|SELECT|BUTTON/.test(document.activeElement.tagName)) { e.preventDefault(); roll(); return; }
+      if (!$('#view-generate').hidden && !e.ctrlKey && !e.metaKey && !e.altKey && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) {
+        const k = e.key.toLowerCase();
+        if (k === ' ' && document.activeElement.tagName !== 'BUTTON') { e.preventDefault(); roll(); return; }
+        if (/^[1-6]$/.test(k)) { select(+k - 1); return; }
+        if (k === 'c') { $('#genCopy').click(); return; }
+        if (k === 'h') { toggleHeart(sel); return; }
+      }
       if (!(e.ctrlKey || e.metaKey) || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
       if ($('#view-editor').hidden) return;
       const k = e.key.toLowerCase();
@@ -1051,6 +1262,12 @@
     renderOutputs();
     store.set(K_CURRENT, profile);
     route();
+    restoreScreenshot(() => {
+      if (!customBg) return;
+      if (savedViewBg === 'custom') { view.bg = 'custom'; syncToolbar(); }
+      if (genOpts.bg === 'custom') $('#genBg').value = 'custom';
+      drawPreview(); renderHand(false); genRender();
+    });
   }
 
   init();

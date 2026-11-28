@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0 — Smarter randomizer, deal-a-hand UI, real screenshots
+- **Shape recipes.** The randomizer now builds from 16 recipes instead of random slider values: dot, micro cross, dot cross, gapless plus, tall/wide cross, long lines, dashed cross, hollow box, framed dot, target, four squares, nested box, brackets, split bars, cross-in-a-box, and preset variants. Layered shapes that combine inner and outer lines are now common in Interesting mode.
+- **Pixel-based scoring.** Every crosshair is measured from the pixels the game draws: size, how much of the centre it covers, whether there's a clear aim point, contrast against bright/snow/foliage/dark/sky backdrops (outlines count), frames/holes, pieces, layers and split lengths. This gives a **Practical** and an **Interesting** score, the **Ranked-ready** and **Fun** badges, and plain-language reasons.
+- **Practical ↔ Interesting dial** replaces the style chips. Practical mode rejects anything big, low-contrast or covering the centre.
+- **Each roll deals 6 distinct cards** spread around the dial, with at most 2 per recipe and no repeats of recently shown ones. Click a card to see it big; **Previous hand** brings back the last roll.
+- **Lock colour / Lock shape** on the selected card, and **♥ hearts** that save in one click and nudge future rolls towards the recipes you like.
+- **Your own VALORANT screenshot** as the backdrop on both pages. It's drawn at true pixel scale and remembered in this browser only. (No Riot map art is bundled; that would redistribute copyrighted assets.)
+- New scene backdrops (wall, doorway, floor, crate) in 7 palettes, a card-deal animation, a sticky Roll/Copy bar on mobile, and shortcuts: `Space` roll, `1`–`6` pick, `C` copy, `H` save.
+- Tests: 50, including the dial behaving as intended, locks, likes, analysis sanity checks and every recipe at every size.
+
 ## 1.1.0 — Dice-roll generator front and centre
 - New **Generate** home page: one big Roll button (or Space), with optional style / size / colour filters and recent-roll history.
 - **From a preset** mode: roll the exact preset, or a light or wild variation of it. Variations keep each preset's character (boxes stay closed boxes, squares stay squares).

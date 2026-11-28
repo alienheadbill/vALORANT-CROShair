@@ -34,33 +34,72 @@
     <div class="gen">
       <div class="gen-head">
         <h1>Roll a crosshair</h1>
-        <p class="muted">One click, one fresh VALORANT crosshair. If you like it, copy the code and paste it in game.</p>
+        <p class="muted">Every roll deals six VALORANT crosshairs, scored from their actual pixels. Slide towards <b>Practical</b> for ranked-ready picks, or <b>Interesting</b> for shapes you've never seen.</p>
       </div>
-      <div class="gen-stage">
-        <canvas id="genCanvas" aria-label="Generated crosshair preview"></canvas>
-        <div class="badge" id="genName"></div>
+
+      <div class="gen-layout">
+        <div class="gen-detail">
+          <div class="gen-stage">
+            <canvas id="genCanvas" aria-label="Selected crosshair preview"></canvas>
+            <div class="inset" id="genInsetWrap" title="Actual in-game size: 1 crosshair pixel = 1 screen pixel">
+              <canvas id="genInset" aria-label="Actual size preview"></canvas>
+              <span>1× real</span>
+            </div>
+            <div class="seg gen-zoom" id="genZoom" role="group" aria-label="Preview zoom"></div>
+            <label class="shot-btn file-btn" title="Use your own VALORANT screenshot as the backdrop (stays on this device)">🖼 My VALORANT screenshot<input type="file" class="shot-input" accept="image/*"></label>
+          </div>
+          <div class="gen-meta">
+            <div class="gen-title"><h2 id="genName"></h2><div class="badges" id="genBadges"></div></div>
+            <div class="scores" id="genScores"></div>
+            <p class="reasons" id="genReasons"></p>
+          </div>
+          <code class="code" id="genCode" tabindex="0"></code>
+          <div class="gen-actions">
+            <button class="btn big" id="genCopy" type="button">Copy code</button>
+            <button class="btn ghost big heart-btn" id="genHeart" type="button" aria-pressed="false">♡ Save</button>
+            <button class="btn ghost big" id="genEdit" type="button">Fine-tune →</button>
+          </div>
+        </div>
+
+        <div class="gen-side">
+          <div class="roll-row">
+            <button class="btn roll" id="rollBtn" type="button"><span class="die" aria-hidden="true">🎲</span> Roll</button>
+            <button class="btn ghost icon" id="prevHand" type="button" title="Previous hand" aria-label="Previous hand">↶</button>
+          </div>
+          <div class="dial">
+            <span>Practical</span>
+            <input type="range" id="genMode" min="0" max="100" step="1" aria-label="Practical to Interesting">
+            <span>Interesting</span>
+          </div>
+          <div class="locks">
+            <button class="lock" id="lockColor" type="button" aria-pressed="false">🔒 Lock colour</button>
+            <button class="lock" id="lockShape" type="button" aria-pressed="false">🔒 Lock shape</button>
+          </div>
+          <div class="hand" id="genHand" aria-label="Your hand"></div>
+
+          <details class="filters" id="genFilters">
+            <summary>Filters</summary>
+            <div class="opt"><span class="label">Size</span><div class="chips" id="genSize"></div></div>
+            <div class="opt"><span class="label">Colour</span><div class="chips" id="genColor"></div></div>
+            <div class="opt"><span class="label">Start from</span>
+              <div class="preset-pick"><select id="genPreset" aria-label="Start from a preset"></select><div class="chips" id="genVar"></div></div>
+            </div>
+            <div class="opt"><span class="label">Backdrop</span>
+              <div class="preset-pick">
+                <select id="genBg" aria-label="Preview background"></select>
+                <label class="btn ghost small file-btn">Use my screenshot<input type="file" class="shot-input" accept="image/*"></label>
+                <button class="btn ghost small shot-clear" type="button" hidden>Remove screenshot</button>
+              </div>
+            </div>
+            <p class="muted tiny shot-help">Take a screenshot in VALORANT (e.g. <kbd>Win</kbd>+<kbd>Shift</kbd>+<kbd>S</kbd> or Print Screen) at your normal resolution. It's drawn at true pixel scale, so crosshairs look exactly as big as in game. Tip: first import <code>0;P;h;0;0b;0;1b;0</code> (an invisible crosshair) so your current one isn't in the shot. The image never leaves your browser.</p>
+          </details>
+          <p class="muted tiny gen-foot"><kbd>Space</kbd> roll · <kbd>1</kbd>–<kbd>6</kbd> pick · <kbd>C</kbd> copy · <kbd>H</kbd> save. In VALORANT: <b>Settings → Crosshair → Import Profile Code</b>.</p>
+        </div>
       </div>
-      <div class="gen-actions">
-        <button class="btn roll" id="rollBtn" type="button"><span class="die" aria-hidden="true">🎲</span> Roll</button>
-        <button class="btn ghost big" id="genCopy" type="button">Copy code</button>
-      </div>
-      <code class="code" id="genCode" tabindex="0"></code>
-      <div class="gen-options">
-        <div class="opt"><span class="label">Style</span><div class="chips" id="genStyle"></div></div>
-        <div class="opt"><span class="label">Size</span><div class="chips" id="genSize"></div></div>
-        <div class="opt"><span class="label">Color</span><div class="chips" id="genColor"></div></div>
-      </div>
-      <div class="gen-secondary">
-        <button class="btn ghost small" id="genSave" type="button">Save</button>
-        <button class="btn ghost small" id="genEdit" type="button">Fine-tune in Advanced →</button>
-        <span class="spacer"></span>
-        <label class="select"><span>Background</span><select id="genBg"></select></label>
-      </div>
-      <div class="gen-history" id="genHistoryWrap">
-        <span class="label">Recent rolls</span>
-        <div class="history" id="genHistory"></div>
-      </div>
-      <p class="muted tiny gen-foot">Press <kbd>Space</kbd> to roll. In VALORANT: <b>Settings → Crosshair → Import Profile Code</b>, paste, done.</p>
+    </div>
+    <div class="mobile-bar">
+      <button class="btn roll" id="rollBtnM" type="button">🎲 Roll</button>
+      <button class="btn ghost" id="genCopyM" type="button">Copy code</button>
     </div>
   </section>
 
@@ -89,9 +128,10 @@
             <span>Background</span>
             <select id="bgSelect"></select>
           </label>
-          <label class="btn ghost small file-btn" title="Use your own screenshot as the background (stays on your device)">
-            Upload screenshot<input type="file" id="bgFile" accept="image/*">
+          <label class="btn ghost small file-btn" title="Use your own VALORANT screenshot as the background, at true pixel scale (stays on your device)">
+            My VALORANT screenshot<input type="file" id="bgFile" accept="image/*">
           </label>
+          <button class="btn ghost small shot-clear" type="button" hidden>Remove</button>
           <label class="check"><input type="checkbox" id="gridToggle"> Pixel grid</label>
         </div>
 
