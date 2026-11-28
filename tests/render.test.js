@@ -60,6 +60,64 @@ test('movement / firing error spread only the lines that have it enabled', () =>
   assert.ok(inner(firing) > inner(rest));
 });
 
+// Outline model confirmed against the game by the owner (column "A"): every arm is drawn separately, outline then
+// fill, in the order outer → inner → dot and right, left, top, bottom — so later outlines cut into earlier pieces.
+const seen = (code, r) => V.composite(prim(code), r, '808080').map(row => row.map(h =>
+  h === '808080' ? '.' : h === 'FFFFFF' ? '#' : h === '000000' ? 'x' : '?').join(''));
+
+test('outlines overlap like in game: gapless plus gets a seam where the vertical arms are drawn over it', () => {
+  assert.deepEqual(seen('0;P;o;1;0l;3;0o;0;0a;1;0f;0;1b;0', 7), [
+    '..............',
+    '..............',
+    '..............',
+    '.....xxxx.....',
+    '.....x##x.....',
+    '...xxx##xxx...',
+    '...x#xxxx#x...',
+    '...x#x##x#x...',
+    '...xxx##xxx...',
+    '.....x##x.....',
+    '.....xxxx.....',
+    '..............',
+    '..............',
+    '..............',
+  ]);
+});
+
+test('outlines overlap like in game: hollow box shows horizontal dividers', () => {
+  assert.deepEqual(seen('0;P;o;1;0t;6;0l;1;0o;2;0a;1;0f;0;1b;0', 7).slice(3, 11), [
+    '...xxxxxxxx...',
+    '...x######x...',
+    '...xxxxxxxx...',
+    '...x#x..x#x...',
+    '...x#x..x#x...',
+    '...xxxxxxxx...',
+    '...x######x...',
+    '...xxxxxxxx...',
+  ]);
+});
+
+test('without outlines nothing changes (no seams)', () => {
+  const rows = seen('0;P;h;0;0t;6;0l;1;0o;2;0a;1;0f;0;1b;0', 7);
+  assert.ok(!rows.join('').includes('x'));
+  assert.deepEqual(rows.slice(4, 10), ['....######....', '....#....#....', '....#....#....', '....#....#....', '....#....#....', '....######....']);
+});
+
+test('the dot is drawn last: its outline cuts into touching inner lines', () => {
+  assert.deepEqual(seen('0;P;o;1;d;1;0l;3;0o;1;0a;1;0f;0;1b;0', 8).slice(3, 13), [
+    '......xxxx......',
+    '......x##x......',
+    '......x##x......',
+    '...xxxxxxxxxx...',
+    '...x##x##x##x...',
+    '...x##x##x##x...',
+    '...xxxxxxxxxx...',
+    '......x##x......',
+    '......x##x......',
+    '......xxxx......',
+  ]);
+});
+
 test('union removes overlaps', () => {
   const u = V.union([{ x: 0, y: 0, w: 4, h: 2 }, { x: 2, y: 0, w: 4, h: 2 }]);
   assert.deepEqual(u, [{ x: 0, y: 0, w: 6, h: 2 }]);

@@ -7,7 +7,8 @@ Riot does not publish the crosshair code format or its rendering rules. Each ite
 | Key table, defaults, key order, number format | Verified | Two independent open-source implementations agree, and real exported codes round-trip byte for byte (`tests/codec.test.js`). |
 | In-game ranges (lengths, offsets, thickness, multipliers) | Verified (sources) | They match both reference implementations. I haven't confirmed in game whether VALORANT clamps or rejects out-of-range values on import. |
 | Line and dot pixel geometry | Verified (sources) | Rectangles from offset to offset + length, with floor(t/2) above/left of centre. Matches community renderers. Odd thicknesses can't be perfectly centred, in game or here. |
-| Outline compositing under semi-transparent lines | Unverified | Outline opacity is scaled by min(1, 1.5 × part opacity). Likely close, but not measured. |
+| Outline overlap between pieces | Verified (owner, in game) | Each arm and the dot are drawn separately, outline then fill, in the order outer lines → inner lines → dot, arms right → left → top → bottom. Later outlines cut seams into earlier pieces (gapless plusses, boxes, dot + touching lines). Matches what Bill saw in game (comparison model "A"). |
+| Outline opacity under semi-transparent lines | Unverified | Outline opacity is scaled by min(1, 1.5 × line opacity). Likely close, but not measured. |
 | Movement/firing error spread and the fade curve | Unverified | Approximate curves, labelled as such in the UI. Use them to see *which* lines move, not by how much. |
 | Weapon minimum error when "Override Firing Error Offset" is off | Not simulated | Explained in the UI and the Guide. |
 | Sniper dot size → on-screen radius | Unverified | The preview uses radius = 2.5 px per unit. |

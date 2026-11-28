@@ -87,16 +87,16 @@
       Object.assign(st.inner, { thickness: t, length: l, offset: o });
       Object.assign(st.outer, { show: true, thickness: t, length: Math.min(10, l + r.int(-1, 1) || 1), offset: o + l + r.int(1, 3) });
     } },
-    { id: 'box', label: 'Hollow Box', practical: 0.65, interest: 0.6, build(st, s, r) {
+    { id: 'box', frame: true, label: 'Hollow Box', practical: 0.65, interest: 0.6, build(st, s, r) {
       const l = r.pick([1, 1, 2]), o = clamp([r.int(1, 2), r.int(2, 3), r.int(3, 4)][s], 1, 5 - l);
       Object.assign(st.inner, { length: l, offset: o, thickness: ringT(o, l) });
     } },
-    { id: 'framed', label: 'Framed Dot', practical: 0.55, interest: 0.7, build(st, s, r) {
+    { id: 'framed', frame: true, label: 'Framed Dot', practical: 0.55, interest: 0.7, build(st, s, r) {
       const l = 1, o = clamp([r.int(2, 3), 3, 4][s], 2, 4);
       Object.assign(st.inner, { length: l, offset: o, thickness: ringT(o, l) });
       st.dot = true; st.dotThickness = o >= 3 ? 2 : 1;
     } },
-    { id: 'target', label: 'Target', practical: 0.55, interest: 0.75, build(st, s, r) {
+    { id: 'target', frame: true, label: 'Target', practical: 0.55, interest: 0.75, build(st, s, r) {
       // dot (or micro cross) inside a thin outer ring
       const o = clamp([3, r.int(3, 4), 4][s], 3, 4);
       Object.assign(st.outer, { show: true, length: 1, offset: o, thickness: ringT(o, 1) });
@@ -108,13 +108,13 @@
       Object.assign(st.inner, { thickness: l, length: l, offset: l + r.int(0, 2) });
       st.dot = r.chance(0.35); if (st.dot) st.dotThickness = 2;
     } },
-    { id: 'nested', label: 'Nested Box', practical: 0.3, interest: 0.95, build(st, s, r) {
+    { id: 'nested', frame: true, label: 'Nested Box', practical: 0.3, interest: 0.95, build(st, s, r) {
       const il = 1, io = r.pick([1, 1, 2]);
       Object.assign(st.inner, { length: il, offset: io, thickness: ringT(io, il) });
       const ol = 1, oo = clamp(io + il + r.int(1, 2), 3, 4);
       Object.assign(st.outer, { show: true, length: ol, offset: oo, thickness: ringT(oo, ol), opacity: r.pick([1, 1, 0.6]) });
     } },
-    { id: 'brackets', label: 'Brackets', practical: 0.4, interest: 0.85, build(st, s, r) {
+    { id: 'brackets', frame: true, label: 'Brackets', practical: 0.4, interest: 0.85, build(st, s, r) {
       // inner cross + thick short outer stubs that stop short of closing → four bracket bars
       Object.assign(st.inner, { thickness: r.pick([1, 2]), length: r.int(2, 3), offset: r.int(1, 2) });
       const oo = st.inner.offset + st.inner.length + r.int(1, 2), ol = 1;
@@ -127,7 +127,7 @@
       Object.assign(st.outer, { show: true, thickness: t, length: 0, unlinked: true, lengthV: [r.int(2, 3), r.int(3, 4), r.int(4, 6)][s], offset: r.int(2, 5) });
       st.dot = r.chance(0.5); if (st.dot) st.dotThickness = t;
     } },
-    { id: 'crossbox', label: 'Cross in a Box', practical: 0.45, interest: 0.85, build(st, s, r) {
+    { id: 'crossbox', frame: true, label: 'Cross in a Box', practical: 0.45, interest: 0.85, build(st, s, r) {
       Object.assign(st.inner, { thickness: 1, length: r.int(1, 2), offset: r.int(0, 1) });
       const oo = clamp(st.inner.offset + st.inner.length + 1, 2, 4);
       Object.assign(st.outer, { show: true, length: 1, offset: oo, thickness: ringT(oo, 1) });
@@ -191,12 +191,16 @@
 
   function analyze(st) {
     const parts = V.partRects(st, 0, 0, {});
-    const filled = new Set();
     let opSum = 0, opN = 0;
-    for (const p of parts) {
-      for (const q of p.rects) for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) filled.add(x + ',' + y);
-      opSum += p.opacity; opN++;
+    for (const p of parts) { opSum += p.opacity; opN++; }
+    // Coloured pixels = pixels whose LAST paint is a fill. In game each piece is drawn outline-then-fill in turn,
+    // so a later piece's outline can cover an earlier piece's colour (seams in plusses and boxes).
+    const last = new Map();
+    for (const op of V.paintOps(st, 0, 0, {})) {
+      const q = op.rect;
+      for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) last.set(x + ',' + y, op.kind);
     }
+    const filled = new Set([...last].filter(([, k]) => k === 'fill').map(([k]) => k));
     const pts = [...filled].map(k => k.split(',').map(Number));
     const N = pts.length;
     if (!N) return { visible: false, practical: 0, interest: 0, badges: [], reasons: ['invisible'], hash: 'empty' };
@@ -403,7 +407,9 @@
     const st = p.primary;
     if (opts.lockColor) copyColor(st, opts.lockColor);
     // outlines: mostly off; more likely for pale colours that vanish on bright maps
-    if (recipe !== 'preset' && recipe !== 'locked') {
+    // Frame shapes stay outline-free: in game each stub's outline is drawn over its neighbours and cuts the frame apart.
+    const frameRecipe = RECIPES.some(x => x.id === recipe && x.frame);
+    if (recipe !== 'preset' && recipe !== 'locked' && !frameRecipe) {
       const pale = lum(C.effectiveColor(st).hex) > 0.6;
       if (r.chance(pale ? 0.45 : 0.15)) { st.outlines = true; st.outlineOpacity = r.pick([0.8, 1]); }
     }

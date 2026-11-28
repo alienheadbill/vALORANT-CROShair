@@ -61,13 +61,14 @@
     const off = Math.round(l.offset + spread);
     const half = Math.floor(t / 2);
     const r = [];
+    const arm = (rect, name) => Object.assign(rect, { arm: name });
     if (len > 0) {
-      r.push(R(cx + off, cy - half, len, t));
-      r.push(R(cx - off - len, cy - half, len, t));
+      r.push(arm(R(cx + off, cy - half, len, t), 'right'));
+      r.push(arm(R(cx - off - len, cy - half, len, t), 'left'));
     }
     if (lenV > 0) {
-      r.push(R(cx - half, cy - off - lenV, t, lenV));
-      r.push(R(cx - half, cy + off, t, lenV));
+      r.push(arm(R(cx - half, cy - off - lenV, t, lenV), 'top'));
+      r.push(arm(R(cx - half, cy + off, t, lenV), 'bottom'));
     }
     return r;
   }
@@ -101,21 +102,87 @@
     return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${clamp(a, 0, 1).toFixed(4)})`;
   }
 
-  /** Draws a style onto a 2D context whose pixels are game pixels (identity transform). */
-  function drawStyle(ctx, st, cx, cy, opts) {
-    const parts = partRects(st, cx, cy, opts);
+  /**
+   * How pieces are painted. VALORANT draws every piece (each line arm, the centre dot) as its own element with its own
+   * outline, one after another — so a later piece's outline is painted OVER earlier pieces where they touch. That is
+   * why gapless plusses, box crosshairs and dot + touching lines show dark seams in game.
+   *   order:      part draw order, first → last (later parts' outlines cover earlier fills)
+   *   armOrder:   arm draw order inside a line group
+   *   perPiece:   true = each piece outline+fill in turn (game behaviour); false = all outlines, then all fills, merged
+   */
+  const PAINT = { order: ['outer', 'inner', 'dot'], armOrder: ['right', 'left', 'top', 'bottom'], perPiece: true };
+
+  /**
+   * Ordered paint operations [{ rect, hex, alpha, kind: 'outline'|'fill', part, arm }] for a style — the single source
+   * of truth for drawing (drawStyle) and for tests (composite()).
+   */
+  function paintOps(st, cx, cy, opts, model) {
+    const m = Object.assign({}, PAINT, model || {});
     const col = C.effectiveColor(st);
-    if (st.outlines && st.outlineThickness > 0 && st.outlineOpacity > 0) {
-      const o = Math.max(1, Math.round(st.outlineThickness));
-      for (const p of parts) {
-        ctx.fillStyle = rgba('000000', st.outlineOpacity * Math.min(1, p.opacity * 1.5) * col.alpha);
-        for (const r of union(p.rects.map(r => grow(r, o)))) ctx.fillRect(r.x, r.y, r.w, r.h);
+    const parts = partRects(st, cx, cy, opts);
+    const byId = Object.fromEntries(parts.map(p => [p.id, p]));
+    const outlined = st.outlines && st.outlineThickness > 0 && st.outlineOpacity > 0;
+    const o = Math.max(1, Math.round(st.outlineThickness));
+    const outA = p => st.outlineOpacity * Math.min(1, p.opacity * 1.5) * col.alpha;
+    const ops = [];
+    const pieces = [];
+    for (const id of m.order) {
+      const p = byId[id];
+      if (!p) continue;
+      if (id === 'dot') { pieces.push({ p, rect: p.rects[0], arm: 'dot' }); continue; }
+      // partRects lists arms as right, left (if horizontal length) then top, bottom (if vertical length)
+      const arms = armsOf(p.rects);
+      for (const a of m.armOrder) if (arms[a]) pieces.push({ p, rect: arms[a], arm: a });
+    }
+    if (m.perPiece === 'group') {
+      // each part (outer lines, inner lines, dot) is one element: its merged outline, then its merged fill
+      for (const id of m.order) {
+        const p = byId[id];
+        if (!p) continue;
+        if (outlined) for (const r of union(p.rects.map(r => grow(r, o)))) ops.push({ rect: r, hex: '000000', alpha: outA(p), kind: 'outline', part: id });
+        for (const r of union(p.rects)) ops.push({ rect: r, hex: col.hex, alpha: p.opacity * col.alpha, kind: 'fill', part: id });
+      }
+    } else if (m.perPiece) {
+      for (const { p, rect, arm } of pieces) {
+        if (outlined) ops.push({ rect: grow(rect, o), hex: '000000', alpha: outA(p), kind: 'outline', part: p.id, arm });
+        ops.push({ rect, hex: col.hex, alpha: p.opacity * col.alpha, kind: 'fill', part: p.id, arm });
+      }
+    } else {
+      if (outlined) for (const p of parts) for (const r of union(p.rects.map(r => grow(r, o)))) ops.push({ rect: r, hex: '000000', alpha: outA(p), kind: 'outline', part: p.id });
+      for (const p of parts) for (const r of union(p.rects)) ops.push({ rect: r, hex: col.hex, alpha: p.opacity * col.alpha, kind: 'fill', part: p.id });
+    }
+    return ops;
+  }
+
+  const armsOf = rects => Object.fromEntries(rects.map(r => [r.arm, r]));
+
+  /** Draws a style onto a 2D context whose pixels are game pixels (identity transform). */
+  function drawStyle(ctx, st, cx, cy, opts, model) {
+    for (const op of paintOps(st, cx, cy, opts, model)) {
+      ctx.fillStyle = rgba(op.hex, op.alpha);
+      ctx.fillRect(op.rect.x, op.rect.y, op.rect.w, op.rect.h);
+    }
+  }
+
+  /**
+   * Software compositor for tests/debugging: paints ops over a background on a (2r)² grid and returns
+   * rows of RGB hex strings. Uses straight "source-over" alpha like a canvas.
+   */
+  function composite(st, r, bgHex, opts, model) {
+    const bg = parseInt(bgHex || '808080', 16);
+    const px = Array.from({ length: 4 * r * r }, () => [(bg >> 16) & 255, (bg >> 8) & 255, bg & 255]);
+    for (const op of paintOps(st, r, r, opts, model)) {
+      const n = parseInt(op.hex, 16), c = [(n >> 16) & 255, (n >> 8) & 255, n & 255], a = clamp(op.alpha, 0, 1);
+      for (let y = Math.max(0, op.rect.y); y < Math.min(2 * r, op.rect.y + op.rect.h); y++) {
+        for (let x = Math.max(0, op.rect.x); x < Math.min(2 * r, op.rect.x + op.rect.w); x++) {
+          const p = px[y * 2 * r + x];
+          for (let k = 0; k < 3; k++) p[k] = Math.round(c[k] * a + p[k] * (1 - a));
+        }
       }
     }
-    for (const p of parts) {
-      ctx.fillStyle = rgba(col.hex, p.opacity * col.alpha);
-      for (const r of union(p.rects)) ctx.fillRect(r.x, r.y, r.w, r.h);
-    }
+    const rows = [];
+    for (let y = 0; y < 2 * r; y++) rows.push(px.slice(y * 2 * r, (y + 1) * 2 * r).map(p => p.map(v => v.toString(16).padStart(2, '0')).join('').toUpperCase()));
+    return rows;
   }
 
   /** Sniper scope centre dot (size → radius mapping is an approximation). */
@@ -151,5 +218,5 @@
     return rows.map(row => row.join(''));
   }
 
-  return { partRects, union, drawStyle, drawSniperDot, extent, raster, rgba };
+  return { PAINT, partRects, paintOps, composite, union, drawStyle, drawSniperDot, extent, raster, rgba };
 });

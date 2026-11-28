@@ -250,7 +250,7 @@
         <li><b>Sizes are screen pixels.</b> A thickness of 2 is 2 physical pixels on your monitor. At <b>1×</b> zoom the preview draws one crosshair pixel per screen pixel — the true in-game size on a monitor with the same pixel density.</li>
         <li><b>Higher resolution = smaller-looking crosshair.</b> The same code covers a smaller share of a 1440p or 4K screen than a 1080p one.</li>
         <li><b>Centre dot is a square, lines are rectangles.</b> Short, thick lines close into rings and boxes — that's how box crosshairs work.</li>
-        <li><b>Outline thickness</b> is added on every side of every piece.</li>
+        <li><b>Outlines overlap.</b> VALORANT draws every arm and the centre dot separately, each with its own outline, in this order: outer lines, inner lines, then the dot (arms: right, left, top, bottom). A later piece's outline is painted over earlier pieces wherever they touch. That's why gapless plusses, box crosshairs and dots touching lines get dark seams with outlines on, and the preview shows the same seams. Box crosshairs usually turn outlines off for this reason.</li>
         <li><b>Movement / firing error</b> spread is simulated with an approximate curve. Use it to judge which lines move, not by exactly how much.</li>
         <li><b>Override Firing Error Offset</b>: when it's off, lines with firing error sit a little further out in a real match (by the weapon's minimum error) than in the preview.</li>
       </ul>

@@ -121,3 +121,14 @@ test('Advanced → Randomize compatibility (generate)', () => {
   for (let i = 0; i < 100; i++) assertGood(G.generate({}, r), 'generate');
   assertGood(G.generate({ style: 'preset', preset: 'Tick Cross', variation: 'light' }, r), 'generate preset');
 });
+
+test('frame recipes never get outlines (in game, outline seams would cut the frame apart)', () => {
+  const r = rng(21);
+  const frames = new Set(G.RECIPES.filter(x => x.frame).map(x => x.id));
+  assert.ok(frames.size >= 5);
+  let n = 0;
+  for (let i = 0; i < 60; i++) for (const h of G.deal({ mode: 0.8 }, r)) {
+    if (frames.has(h.recipe)) { n++; assert.equal(h.profile.primary.outlines, false, h.name); }
+  }
+  assert.ok(n > 20);
+});

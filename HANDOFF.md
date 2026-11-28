@@ -9,11 +9,12 @@ A static website (no build step, no dependencies, no backend) for finding and ma
 - **"Surprise me" stays match-usable:** static, small, no movement/firing error. Dynamic shapes and wild variations are opt-in.
 - Prefers simple, double-clickable tools and honest verification status.
 
-## Current state (v1.2.0)
+## Current state (v1.2.1)
 - Branch `claude/loving-keller-03u9xg` is pushed. **Not merged to `main` yet.** A direct push to `main` was blocked by the session's permission rules, so it needs a pull request, or Bill merging it himself.
-- 50 automated tests pass (`npm test`). Headless-browser checks: every page loads with no console errors, works from `file://`, and has no horizontal scroll at phone width.
+- 55 automated tests pass (`npm test`). Headless-browser checks: every page loads with no console errors, works from `file://`, and has no horizontal scroll at phone width.
 
 ## Source of truth
+- `js/render.js` `PAINT` + `paintOps()`: draw order and the outline-overlap model, confirmed by Bill in game (model "A": per piece, outer → inner → dot, arms right → left → top → bottom). Everything (preview, thumbnails, generator scoring) goes through `paintOps()`. Tests pin the exact seam pixels.
 - `js/codec.js`: the field tables (keys, defaults, ranges, order) drive the encoder, decoder, editor sliders, Inspector and Guide table.
 - `js/gen.js`: the generator. `RECIPES` are the shape families. `analyze()` scores from pixels: Practical (size, centre cover, aim point, contrast) and Interesting (holes/frames, pieces, layers). `deal()` returns 6 spread across the dial. `mutate()` keeps preset character (closed box: thickness = 2 × (offset + length) ≤ 10). If you retune scores, keep the `tests/gen.test.js` dial checks green.
 - `js/presets.js`: the library. Add new real codes here and canonicalise them with `C.encode(C.decode(code).profile)`. The tests reject non-canonical or warning-producing presets.
