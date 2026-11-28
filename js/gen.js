@@ -18,9 +18,9 @@
  * Every result is a valid, in-range, visible code (tests/gen.test.js).
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./codec.js'), require('./render.js'), require('./presets.js'));
-  else root.VGen = factory(root.VCodec, root.VRender, root.VPresets);
-})(typeof self !== 'undefined' ? self : this, function (C, V, LIB) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./codec.js'), require('./render.js'), require('./presets.js'), require('./seeds.js'));
+  else root.VGen = factory(root.VCodec, root.VRender, root.VPresets, root.VSeeds);
+})(typeof self !== 'undefined' ? self : this, function (C, V, LIB, SEED_ROWS) {
   'use strict';
 
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -193,37 +193,49 @@
     const parts = V.partRects(st, 0, 0, {});
     let opSum = 0, opN = 0;
     for (const p of parts) { opSum += p.opacity; opN++; }
-    // Coloured pixels = pixels whose LAST paint is a fill. In game each piece is drawn outline-then-fill in turn,
-    // so a later piece's outline can cover an earlier piece's colour (seams in plusses and boxes).
-    const last = new Map();
-    for (const op of V.paintOps(st, 0, 0, {})) {
-      const q = op.rect;
-      for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) last.set(x + ',' + y, op.kind);
+    // Visible pixels = whatever was painted LAST with real opacity: a colour fill, or a black outline frame.
+    // Pieces are drawn outline-then-fill in turn, so later outlines cover earlier colour (seams); outline-only
+    // designs (opacity 0 + outlines) are visible purely through their frames.
+    // Paint onto a numeric grid (fast): 0 = empty, 1 = colour fill, 2 = outline. Last paint wins.
+    const ops = V.paintOps(st, 0, 0, {}).filter(op => op.alpha >= 0.3 && op.rect.w > 0 && op.rect.h > 0);
+    if (!ops.length) return { visible: false, practical: 0, interest: 0, badges: [], reasons: ['invisible'], hash: 'empty' };
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const { rect: q } of ops) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); x1 = Math.max(x1, q.x + q.w); y1 = Math.max(y1, q.y + q.h); }
+    const R = Math.max(Math.abs(x0), Math.abs(y0), x1, y1) + 1; // square grid [-R, R)
+    const S = 2 * R;
+    const grid = new Uint8Array(S * S);
+    for (const op of ops) {
+      const q = op.rect, v = op.kind === 'fill' ? 1 : 2;
+      for (let y = q.y; y < q.y + q.h; y++) grid.fill(v, (y + R) * S + q.x + R, (y + R) * S + q.x + q.w + R);
     }
-    const filled = new Set([...last].filter(([, k]) => k === 'fill').map(([k]) => k));
-    const pts = [...filled].map(k => k.split(',').map(Number));
-    const N = pts.length;
-    if (!N) return { visible: false, practical: 0, interest: 0, badges: [], reasons: ['invisible'], hash: 'empty' };
-    let ext = 0, near = Infinity, block = 0;
-    for (const [x, y] of pts) {
+    let N = 0, coloured = 0, ext = 0, near = Infinity, block = 0;
+    const keys = [];
+    for (let gy = 0; gy < S; gy++) for (let gx = 0; gx < S; gx++) {
+      const v = grid[gy * S + gx];
+      if (!v) continue;
+      const x = gx - R, y = gy - R;
+      N++; if (v === 1) coloured++;
+      keys.push(x + ',' + y);
       const cx = Math.max(Math.abs(x + 0.5), Math.abs(y + 0.5));
-      ext = Math.max(ext, Math.ceil(cx));
-      near = Math.min(near, cx);
+      if (cx > ext) ext = Math.ceil(cx);
+      if (cx < near) near = cx;
       if (x >= -5 && x <= 4 && y >= -5 && y <= 4) block++;
     }
+    const ghost = coloured === 0; // outline-only design
     const blockFrac = block / 100;
-    const { pieces, holes } = topology(filled, ext + 1);
+    const { pieces, holes } = topology(grid, S);
 
     // contrast: worst case across typical backdrops, outlines help
     const col = C.effectiveColor(st);
-    const op = Math.min(1, (opSum / opN) * col.alpha);
+    const op = ghost ? st.outlineOpacity : Math.min(1, (opSum / Math.max(1, opN)) * col.alpha);
+    const seenHex = ghost ? '000000' : col.hex;
     let worst = Infinity, worstName = '';
     for (const [name, bg] of BACKDROPS) {
-      const c = visibility(mix(col.hex, bg, op), bg);
+      const c = visibility(mix(seenHex, bg, op), bg);
       if (c < worst) { worst = c; worstName = name; }
     }
     const outlined = st.outlines && st.outlineOpacity >= 0.5;
-    const contrast = outlined ? Math.max(worst, 3.5) : worst;
+    const contrast = outlined && !ghost ? Math.max(worst, 3.5) : worst;
     const layered = st.inner.show && st.outer.show && parts.length >= 2;
     const unlinked = (st.inner.show && st.inner.unlinked) || (st.outer.show && st.outer.unlinked);
 
@@ -241,16 +253,26 @@
     pr -= holes * 10 + (layered ? 8 : 0) + Math.max(0, pieces - 5) * 3;
     pr = Math.round(clamp(pr, 0, 100));
 
-    // interesting: layers, frames, pieces, split lengths, colour
-    let it = 18;
-    if (layered) it += 18;
-    if (unlinked) it += 12;
-    it += holes * 18;
-    it += Math.min(pieces, 9) * 3;
-    if (col.custom) it += 8;
-    if (st.dot && st.inner.show) it += 4;
-    if (ext >= 4 && ext <= 14) it += 8;
-    if (ext > 22) it -= 15;
+    // interesting: shape features that plain crosses don't have. Two collinear layers of the same thickness (the
+    // factory crosshair) are NOT interesting; frames, lattices, blocks, split lengths and outline-only shapes are.
+    const shown = g => st[g].show && Math.round(st[g].thickness) > 0 && (st[g].length > 0 || (st[g].unlinked && st[g].lengthV > 0));
+    const distinctLayers = shown('inner') && shown('outer') && (
+      Math.round(st.inner.thickness) !== Math.round(st.outer.thickness) || st.inner.unlinked !== st.outer.unlinked ||
+      (st.outer.unlinked && Math.round(st.outer.lengthV) !== Math.round(st.outer.length)));
+    const blocky = ['inner', 'outer'].some(g => shown(g) && Math.round(st[g].thickness) > Math.max(Math.round(st[g].length), st[g].unlinked ? Math.round(st[g].lengthV) : 0));
+    const hiddenOutlined = st.outlines && st.outlineOpacity >= 0.5 && (
+      (st.dot && st.dotOpacity === 0) || ['inner', 'outer'].some(g => shown(g) && st[g].opacity === 0));
+    let it = 10;
+    if (distinctLayers) it += 14;
+    if (unlinked) it += 10;
+    if (blocky) it += 8;
+    if (ghost || hiddenOutlined) it += 12;
+    it += Math.min(holes, 4) * 16;
+    it += Math.min(pieces, 12) * 2.5;
+    if (col.custom) it += 5;
+    if (st.dot && st.inner.show) it += 3;
+    if (ext >= 4 && ext <= 16) it += 6;
+    if (ext > 24) it -= 15;
     it = Math.round(clamp(it, 0, 100));
 
     const reasons = [];
@@ -261,60 +283,56 @@
     } else reasons.push(...reasonsP);
     if (holes) reasons.push(holes > 1 ? 'nested frames' : 'frame');
     else if (pieces >= 6) reasons.push(`${pieces} pieces`);
-    if (layered && !holes) reasons.push('layered');
+    if (ghost) reasons.push('outline-only');
+    else if (hiddenOutlined) reasons.push('hollow pieces');
+    if (distinctLayers && !holes) reasons.push('layered');
     if (unlinked) reasons.push('split lengths');
 
     const badges = [];
     if (pr >= 75) badges.push('Ranked-ready');
     if (it >= 55) badges.push('Fun');
 
-    const hash = [...filled].sort().join(';') + '|' + col.hex + (st.outlines ? 'o' : '');
-    return { visible: true, practical: pr, interest: it, badges, reasons, hash, ext, pieces, holes, contrast };
+    const hash = keys.join(';') + '|' + col.hex + (st.outlines ? 'o' : '');
+    return { visible: true, practical: pr, interest: it, badges, reasons, hash, ext, pieces, holes, contrast, ghost };
   }
 
-  /** Connected pieces of filled pixels, and enclosed holes (frames / rings). */
-  function topology(filled, R) {
-    const seen = new Set();
-    const nb = (x, y) => [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]];
-    // empty space is 8-connected: a cross's centre gap leaks out through its open corners, a frame's doesn't
-    const nb8 = (x, y) => nb(x, y).concat([[x + 1, y + 1], [x - 1, y - 1], [x + 1, y - 1], [x - 1, y + 1]]);
+  /**
+   * Connected pieces of painted pixels (4-connected), and enclosed holes (frames / rings). Empty space is
+   * 8-connected: a cross's centre gap leaks out through its open corners, a frame's doesn't. The grid has a 1-cell
+   * empty border, so anything reachable from the border is outside.
+   */
+  function topology(grid, S) {
+    const seen = new Uint8Array(S * S);
+    const stack = [];
     let pieces = 0;
-    for (const k of filled) {
-      if (seen.has(k)) continue;
+    for (let i = 0; i < S * S; i++) {
+      if (!grid[i] || seen[i]) continue;
       pieces++;
-      const stack = [k]; seen.add(k);
+      seen[i] = 1; stack.push(i);
       while (stack.length) {
-        const [x, y] = stack.pop().split(',').map(Number);
-        for (const [a, b] of nb(x, y)) { const kk = a + ',' + b; if (filled.has(kk) && !seen.has(kk)) { seen.add(kk); stack.push(kk); } }
+        const j = stack.pop(), x = j % S, y = (j - x) / S;
+        for (const k of [x + 1 < S ? j + 1 : -1, x > 0 ? j - 1 : -1, y + 1 < S ? j + S : -1, y > 0 ? j - S : -1]) {
+          if (k >= 0 && grid[k] && !seen[k]) { seen[k] = 1; stack.push(k); }
+        }
       }
     }
-    // empty regions inside the box [-R-1, R] not connected to its border = holes
-    const inside = (x, y) => x >= -R - 1 && x <= R && y >= -R - 1 && y <= R;
-    const empty = new Set();
-    const border = [];
-    for (let y = -R - 1; y <= R; y++) for (let x = -R - 1; x <= R; x++) {
-      const k = x + ',' + y;
-      if (filled.has(k)) continue;
-      if (x === -R - 1 || x === R || y === -R - 1 || y === R) border.push(k);
-      empty.add(k);
-    }
-    const reach = new Set(border);
-    const st = [...border];
-    while (st.length) {
-      const [x, y] = st.pop().split(',').map(Number);
-      for (const [a, b] of nb8(x, y)) { const kk = a + ',' + b; if (inside(a, b) && empty.has(kk) && !reach.has(kk)) { reach.add(kk); st.push(kk); } }
-    }
+    const out = new Uint8Array(S * S);
+    const flood = (start, mark) => {
+      mark[start] = 1; stack.push(start);
+      while (stack.length) {
+        const j = stack.pop(), x = j % S, y = (j - x) / S;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const nx = x + dx, ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= S || ny >= S) continue;
+          const k = ny * S + nx;
+          if (!grid[k] && !mark[k]) { mark[k] = 1; stack.push(k); }
+        }
+      }
+    };
+    for (let i = 0; i < S; i++) for (const j of [i, (S - 1) * S + i, i * S, i * S + S - 1]) if (!grid[j] && !out[j]) flood(j, out);
     let holes = 0;
-    const hs = new Set();
-    for (const k of empty) {
-      if (reach.has(k) || hs.has(k)) continue;
-      holes++;
-      const s2 = [k]; hs.add(k);
-      while (s2.length) {
-        const [x, y] = s2.pop().split(',').map(Number);
-        for (const [a, b] of nb8(x, y)) { const kk = a + ',' + b; if (empty.has(kk) && !reach.has(kk) && !hs.has(kk)) { hs.add(kk); s2.push(kk); } }
-      }
-    }
+    for (let i = 0; i < S * S; i++) if (!grid[i] && !out[i]) { holes++; flood(i, out); }
     return { pieces, holes };
   }
 
@@ -378,6 +396,66 @@
     return list[list.length - 1];
   }
 
+  // ---------------------------------------------------------------------------------------------
+  // Remixes of community shapes (js/seeds.js): crossover, layer swaps and mutation
+  // ---------------------------------------------------------------------------------------------
+  function seedStyle(row) {
+    const st = base().primary;
+    const L = (l, v) => Object.assign(l, { show: !!v[0], thickness: v[1], length: v[2], lengthV: v[3], unlinked: !!v[4], offset: v[5], opacity: v[6] });
+    L(st.inner, row.slice(0, 7));
+    L(st.outer, row.slice(7, 14));
+    Object.assign(st, { dot: !!row[14], dotThickness: row[15], dotOpacity: row[16], outlines: !!row[17], outlineThickness: row[18], outlineOpacity: row[19] });
+    return st;
+  }
+  let seedCache = null;
+  /** { all: [style], practical: [style] } — built once. */
+  function seeds() {
+    if (seedCache) return seedCache;
+    const all = (SEED_ROWS || []).map(seedStyle);
+    seedCache = { all, practical: all.filter(st => analyze(st).practical >= 60) };
+    return seedCache;
+  }
+  /** Copies a line layer into group `g` ('inner' | 'outer'), clamped to that group's ranges. */
+  function layerInto(l, g) {
+    const lim = C.LINE_LIMITS[g];
+    const o = C.clone(l);
+    o.length = clamp(Math.round(o.length), 0, lim.len);
+    o.lengthV = clamp(Math.round(o.lengthV), 0, lim.len);
+    o.offset = clamp(o.offset, 0, lim.off);
+    return Object.assign(o, { movementError: false, firingError: false });
+  }
+  const NOUNS = ['Sigil', 'Glyph', 'Rune', 'Crest', 'Emblem', 'Bloom', 'Prism', 'Totem', 'Beacon', 'Relic', 'Mark', 'Seal'];
+  function remixName(st, r, a) {
+    a = a || analyze(st);
+    const adj = a.ghost ? 'Ghost' : a.holes >= 2 ? 'Nested' : a.holes === 1 ? 'Framed' : a.pieces >= 8 ? 'Lattice'
+      : (st.inner.unlinked || st.outer.unlinked) ? 'Split' : st.inner.show && st.outer.show ? 'Layered' : 'Remix';
+    return `${a.ghost ? '' : colorName(st) + ' '}${adj} ${r.pick(NOUNS)}`;
+  }
+  function remix(mode, r) {
+    const pool = mode < 0.4 && seeds().practical.length ? seeds().practical : seeds().all;
+    const A = r.pick(pool), B = r.pick(seeds().all);
+    const st = C.clone(A);
+    const move = r.pick(mode > 0.5 ? ['cross', 'cross', 'swap', 'mutate', 'mutate', 'dot'] : ['mutate', 'mutate', 'cross']);
+    if (move === 'cross') {
+      // A's inner layer + B's outer layer (or B's inner, moved outward)
+      const src = B.outer.show ? B.outer : B.inner;
+      st.outer = layerInto(src, 'outer');
+      if (!B.outer.show) st.outer.offset = clamp(Math.round(src.offset + A.inner.offset + Math.max(A.inner.length, A.inner.unlinked ? A.inner.lengthV : 0) + r.int(1, 3)), 0, 40);
+      if (r.chance(0.4)) Object.assign(st, { dot: B.dot, dotThickness: B.dotThickness, dotOpacity: B.dotOpacity });
+      if (r.chance(0.3)) Object.assign(st, { outlines: B.outlines, outlineThickness: B.outlineThickness, outlineOpacity: B.outlineOpacity });
+    } else if (move === 'swap' && A.outer.show) {
+      st.inner = layerInto(A.outer, 'inner');
+      st.outer = layerInto(A.inner, 'outer');
+    } else if (move === 'dot') {
+      Object.assign(st, { dot: true, dotThickness: r.int(1, 4), dotOpacity: r.pick([1, 1, 0]) });
+      if (st.dotOpacity === 0) Object.assign(st, { outlines: true, outlineOpacity: 1 });
+    }
+    mutate(st, mode > 0.6 ? 2 : 1, r);
+    st.fade = false;
+    for (const g of ['inner', 'outer']) Object.assign(st[g], { movementError: false, firingError: false });
+    return st;
+  }
+
   /** One unscored candidate. */
   function candidate(opts, r, mode) {
     let p, name, recipe, shape, basedOn = null;
@@ -387,6 +465,12 @@
       mutate(p.primary, 1, r);
       recipe = 'locked'; shape = opts.lockShapeLabel || 'Locked Shape'; name = shape + ' Variant';
       if (!opts.lockColor) applyColor(p.primary, opts.color, r, mode);
+    } else if (!opts.preset && seeds().all.length && r.chance(remixShare(mode, opts.likes))) {
+      p = base();
+      p.primary = remix(mode, r);
+      applyColor(p.primary, opts.color, r, mode);
+      recipe = 'remix'; shape = 'Remix';
+      name = null; // named in roll() from its analysis
     } else if (opts.preset || pickRecipe(mode, opts.likes, r, presetPool().length > 0).preset) {
       const pool = presetPool();
       const pre = (opts.preset && opts.preset !== 'any' && pool.find(x => x.name === opts.preset)) || r.pick(pool.filter(x => x.cat !== 'dynamic'));
@@ -409,12 +493,12 @@
     // outlines: mostly off; more likely for pale colours that vanish on bright maps
     // Frame shapes stay outline-free: in game each stub's outline is drawn over its neighbours and cuts the frame apart.
     const frameRecipe = RECIPES.some(x => x.id === recipe && x.frame);
-    if (recipe !== 'preset' && recipe !== 'locked' && !frameRecipe) {
+    if (recipe !== 'preset' && recipe !== 'locked' && recipe !== 'remix' && !frameRecipe) {
       const pale = lum(C.effectiveColor(st).hex) > 0.6;
       if (r.chance(pale ? 0.45 : 0.15)) { st.outlines = true; st.outlineOpacity = r.pick([0.8, 1]); }
       if (st.outlines && !outlineSafe(st)) st.outlines = false;
     }
-    if (recipe !== 'preset') name = `${colorName(st)} ${name}`;
+    if (recipe !== 'preset' && recipe !== 'remix') name = `${colorName(st)} ${name}`;
     return { profile: p, name, recipe, shape, basedOn };
   }
 
@@ -434,6 +518,38 @@
     return true;
   }
 
+  /** Share of candidates that are community remixes: rare in practical mode, the majority in interesting mode. */
+  function remixShare(mode, likes) {
+    const base = 0.12 + 0.6 * mode;
+    return clamp(base * (1 + 0.1 * Math.min(5, (likes && likes.remix) || 0)), 0, 0.85);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Novelty: how different a shape LOOKS from what's already on screen (pixel Jaccard distance, colour ignored)
+  // ---------------------------------------------------------------------------------------------
+  const cellCache = new Map();
+  function cells(hash) {
+    let c = cellCache.get(hash);
+    if (!c) {
+      c = new Set(hash.split('|')[0].split(';'));
+      cellCache.set(hash, c);
+      if (cellCache.size > 600) cellCache.delete(cellCache.keys().next().value);
+    }
+    return c;
+  }
+  function distance(h1, h2) {
+    const a = cells(h1), b = cells(h2);
+    let inter = 0;
+    for (const k of a) if (b.has(k)) inter++;
+    return 1 - inter / (a.size + b.size - inter || 1);
+  }
+  /** Smallest distance from `hash` to anything in `others` (1 = nothing similar). */
+  function novelty(hash, others) {
+    let m = 1;
+    for (const o of others) { if (o === hash) return 0; const d = distance(hash, o); if (d < m) m = d; if (!m) break; }
+    return m;
+  }
+
   /** Best of several candidates for dial position `mode`. */
   function roll(opts, rand, mode) {
     opts = opts || {};
@@ -442,16 +558,23 @@
     const avoid = opts.avoid || new Set();
     const exactPreset = opts.preset && opts.preset !== 'any' && opts.variation === 'none' && !opts.lockShape;
     const relaxed = !!opts.relaxed;
-    const tries = exactPreset ? 1 : relaxed ? 24 : 10;
+    const tries = exactPreset ? 1 : relaxed ? 24 : 12;
+    const others = [...avoid];
     const scored = [];
     for (let i = 0; i < tries; i++) {
       const c = candidate(opts, r, m);
       const a = analyze(c.profile.primary);
       if (!a.visible) continue;
       if (!exactPreset && !relaxed && avoid.has(a.hash)) continue;
+      if (c.recipe === 'remix') c.name = remixName(c.profile.primary, r, a);
+      const nov = exactPreset ? 1 : novelty(a.hash, others);
+      // near-identical shapes (any colour) are skipped; the threshold rises with the dial
+      if (!exactPreset && !relaxed && !opts.lockShape && nov < 0.1 + 0.2 * m) continue;
       const floorP = m < 0.5 ? 70 - 60 * m : 25; // practical mode is strict, interesting mode only rejects the unusable
       if (!exactPreset && !relaxed && !opts.lockShape && !opts.preset && a.practical < floorP) continue;
-      scored.push(Object.assign(c, { analysis: a, target: (1 - m) * a.practical + m * a.interest }));
+      // high on the dial, plain shapes don't qualify: the interest floor rises from 0 (middle) to 45 (far right)
+      if (!exactPreset && !relaxed && !opts.lockShape && !opts.preset && m > 0.6 && a.interest < (m - 0.6) * 112) continue;
+      scored.push(Object.assign(c, { analysis: a, novelty: nov, target: (1 - m) * a.practical + m * a.interest + (10 + 40 * m) * nov }));
     }
     if (!scored.length) {
       if (!relaxed) return roll(Object.assign({}, opts, { relaxed: true }), r.rand, m); // relax the filters once
@@ -494,5 +617,6 @@
     return roll(o, rand);
   }
 
-  return { RECIPES, SIZES, VARIATIONS, presetPool, analyze, roll, deal, generate, mutate: (st, k, rand) => mutate(st, k, tools(rand || Math.random)) };
+  return { RECIPES, SIZES, VARIATIONS, presetPool, analyze, roll, deal, generate, distance, seedCount: () => seeds().all.length,
+    mutate: (st, k, rand) => mutate(st, k, tools(rand || Math.random)) };
 });

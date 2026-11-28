@@ -25,20 +25,21 @@
 
   /**
    * Rectangles of each visible part, in game pixels around centre (cx, cy).
-   * opts: { move: 0..1 movement inaccuracy, fire: px of firing error, fade: bool }
+   * opts: { move: 0..1 movement inaccuracy, fire: px of firing error, fade: bool,
+   *         withHidden: also return 0-opacity parts (their outlines are still drawn) }
    * Returns [{ id: 'dot'|'inner'|'outer', rects, opacity }].
    */
   function partRects(st, cx, cy, opts) {
     opts = opts || {};
     const parts = [];
-    if (st.dot && st.dotOpacity > 0) {
+    if (st.dot && (st.dotOpacity > 0 || opts.withHidden)) {
       const d = Math.max(1, Math.round(st.dotThickness));
       const h = Math.floor(d / 2);
       parts.push({ id: 'dot', rects: [R(cx - h, cy - h, d, d)], opacity: st.dotOpacity });
     }
     for (const id of ['inner', 'outer']) {
       const l = st[id];
-      const rects = lineRects(l, cx, cy, opts);
+      const rects = lineRects(l, cx, cy, opts, opts.withHidden);
       if (!rects) continue;
       let op = l.opacity;
       if (opts.fade && l.firingError && opts.fire) {
@@ -49,8 +50,8 @@
     return parts;
   }
 
-  function lineRects(l, cx, cy, opts) {
-    if (!l.show || l.opacity <= 0) return null;
+  function lineRects(l, cx, cy, opts, withHidden) {
+    if (!l.show || (l.opacity <= 0 && !withHidden)) return null;
     const t = Math.round(l.thickness);
     if (t <= 0) return null;
     const len = Math.round(l.length);
@@ -96,6 +97,8 @@
   }
 
   const grow = (r, o) => R(r.x - o, r.y - o, r.w + 2 * o, r.h + 2 * o);
+  /** An outline is a hollow frame `o` px wide around the piece (community "outline-only" designs rely on this). */
+  const ring = (r, o) => [R(r.x - o, r.y - o, r.w + 2 * o, o), R(r.x - o, r.y + r.h, r.w + 2 * o, o), R(r.x - o, r.y, o, r.h), R(r.x + r.w, r.y, o, r.h)];
 
   function rgba(hex, a) {
     const n = parseInt(hex, 16);
@@ -109,6 +112,8 @@
    *   order:      part draw order, first → last (later parts' outlines cover earlier fills)
    *   armOrder:   arm draw order inside a line group
    *   perPiece:   true = each piece outline+fill in turn (game behaviour); false = all outlines, then all fills, merged
+   * Outlines are hollow frames whose opacity is independent of the line/dot opacity, so a piece with opacity 0 still
+   * shows its outline. Community designs (rings, grids, "outline-only" flowers) depend on both facts.
    */
   const PAINT = { order: ['outer', 'inner', 'dot'], armOrder: ['right', 'left', 'top', 'bottom'], perPiece: true };
 
@@ -119,11 +124,11 @@
   function paintOps(st, cx, cy, opts, model) {
     const m = Object.assign({}, PAINT, model || {});
     const col = C.effectiveColor(st);
-    const parts = partRects(st, cx, cy, opts);
-    const byId = Object.fromEntries(parts.map(p => [p.id, p]));
     const outlined = st.outlines && st.outlineThickness > 0 && st.outlineOpacity > 0;
+    const parts = partRects(st, cx, cy, Object.assign({}, opts, { withHidden: outlined }));
+    const byId = Object.fromEntries(parts.map(p => [p.id, p]));
     const o = Math.max(1, Math.round(st.outlineThickness));
-    const outA = p => st.outlineOpacity * Math.min(1, p.opacity * 1.5) * col.alpha;
+    const outA = () => clamp(st.outlineOpacity, 0, 1);
     const ops = [];
     const pieces = [];
     for (const id of m.order) {
@@ -140,16 +145,16 @@
         const p = byId[id];
         if (!p) continue;
         if (outlined) for (const r of union(p.rects.map(r => grow(r, o)))) ops.push({ rect: r, hex: '000000', alpha: outA(p), kind: 'outline', part: id });
-        for (const r of union(p.rects)) ops.push({ rect: r, hex: col.hex, alpha: p.opacity * col.alpha, kind: 'fill', part: id });
+        if (p.opacity > 0) for (const r of union(p.rects)) ops.push({ rect: r, hex: col.hex, alpha: p.opacity * col.alpha, kind: 'fill', part: id });
       }
     } else if (m.perPiece) {
       for (const { p, rect, arm } of pieces) {
-        if (outlined) ops.push({ rect: grow(rect, o), hex: '000000', alpha: outA(p), kind: 'outline', part: p.id, arm });
-        ops.push({ rect, hex: col.hex, alpha: p.opacity * col.alpha, kind: 'fill', part: p.id, arm });
+        if (outlined) for (const rr of ring(rect, o)) ops.push({ rect: rr, hex: '000000', alpha: outA(p), kind: 'outline', part: p.id, arm });
+        if (p.opacity > 0) ops.push({ rect, hex: col.hex, alpha: p.opacity * col.alpha, kind: 'fill', part: p.id, arm });
       }
     } else {
       if (outlined) for (const p of parts) for (const r of union(p.rects.map(r => grow(r, o)))) ops.push({ rect: r, hex: '000000', alpha: outA(p), kind: 'outline', part: p.id });
-      for (const p of parts) for (const r of union(p.rects)) ops.push({ rect: r, hex: col.hex, alpha: p.opacity * col.alpha, kind: 'fill', part: p.id });
+      for (const p of parts) if (p.opacity > 0) for (const r of union(p.rects)) ops.push({ rect: r, hex: col.hex, alpha: p.opacity * col.alpha, kind: 'fill', part: p.id });
     }
     return ops;
   }

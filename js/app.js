@@ -311,7 +311,7 @@
   function lint(p) {
     const out = [];
     const check = (st, name) => {
-      if (V.partRects(st, 0, 0, {}).length === 0) out.push(['warn', `${name} crosshair is invisible — turn on the center dot or lines.`]);
+      if (!V.paintOps(st, 0, 0, {}).some(op => op.alpha >= 0.3)) out.push(['warn', `${name} crosshair is invisible — turn on the center dot or lines.`]);
       for (const g of ['inner', 'outer']) {
         const l = st[g], n = `${name} ${g} lines`;
         if (!l.show) continue;
