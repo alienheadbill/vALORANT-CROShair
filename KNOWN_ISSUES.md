@@ -11,6 +11,7 @@ Riot does not publish the crosshair code format or its rendering rules. Each ite
 | Movement/firing error spread and the fade curve | Unverified | Approximate curves, labelled as such in the UI. Use them to see *which* lines move, not by how much. |
 | Weapon minimum error when "Override Firing Error Offset" is off | Not simulated | Explained in the UI and the Guide. |
 | Sniper dot size → on-screen radius | Unverified | The preview uses radius = 2.5 px per unit. |
+| Practical / Interesting scores | Heuristic | Tuned to the community consensus (small, clear centre, high contrast = practical). Contrast uses typical backdrop colours, not real maps. |
 | Exact in-game button labels ("Import Profile Code") | Unverified | Riot renames these occasionally. |
 
 **Manual test still needed:** import a few Library codes in game (especially a custom colour, a box shape, and a split ADS/Sniper profile). Then confirm that the in-game preview and the exported code match this site.

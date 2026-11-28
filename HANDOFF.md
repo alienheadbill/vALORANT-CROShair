@@ -9,13 +9,13 @@ A static website (no build step, no dependencies, no backend) for finding and ma
 - **"Surprise me" stays match-usable:** static, small, no movement/firing error. Dynamic shapes and wild variations are opt-in.
 - Prefers simple, double-clickable tools and honest verification status.
 
-## Current state (v1.1.0)
+## Current state (v1.2.0)
 - Branch `claude/loving-keller-03u9xg` is pushed. **Not merged to `main` yet.** A direct push to `main` was blocked by the session's permission rules, so it needs a pull request, or Bill merging it himself.
 - 47 automated tests pass (`npm test`). Headless-browser checks: every page loads with no console errors, works from `file://`, and has no horizontal scroll at phone width.
 
 ## Source of truth
 - `js/codec.js`: the field tables (keys, defaults, ranges, order) drive the encoder, decoder, editor sliders, Inspector and Guide table.
-- `js/gen.js`: the generator. `mutate()` keeps preset character (closed box: thickness = 2 × (offset + length) ≤ 10).
+- `js/gen.js`: the generator. `RECIPES` are the shape families. `analyze()` scores from pixels: Practical (size, centre cover, aim point, contrast) and Interesting (holes/frames, pieces, layers). `deal()` returns 6 spread across the dial. `mutate()` keeps preset character (closed box: thickness = 2 × (offset + length) ≤ 10). If you retune scores, keep the `tests/gen.test.js` dial checks green.
 - `js/presets.js`: the library. Add new real codes here and canonicalise them with `C.encode(C.decode(code).profile)`. The tests reject non-canonical or warning-producing presets.
 
 ## Corrections to the previous (single-file) handoff
@@ -26,7 +26,8 @@ A static website (no build step, no dependencies, no backend) for finding and ma
 ## Not verified in game yet (needs Bill)
 Import a few codes in VALORANT and compare with the preview: Tick Cross (custom colour + separate vertical length), Framed Box, Nested Box, and Cross + ADS Dot. See `KNOWN_ISSUES.md` for approximations (error spread, outline compositing, sniper dot size).
 
-## Note
+## Notes
+- Bill asked for "an actual VALORANT background". Riot map art is not bundled, because that would redistribute copyrighted assets. Instead users load their own screenshot: it's drawn at true pixel scale, stored as a centre crop in `localStorage` (`cf.screenshot.v1`), and never uploaded.
 The page remembers the last Advanced-editor crosshair and generator options in `localStorage`. The old handoff said not to add persistence speculatively. It's small, but easy to remove (`K_CURRENT` / `K_GEN` in `js/app.js`) if unwanted.
 
 ## Next steps

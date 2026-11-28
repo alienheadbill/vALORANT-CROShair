@@ -8,78 +8,116 @@ const G = require('../js/gen.js');
 // deterministic PRNG so failures are reproducible
 function rng(seed) { return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646; }
 
-test('every roll is a valid, visible, in-range, canonical crosshair', () => {
+function assertGood(g, label) {
+  const code = C.encode(g.profile);
+  const d = C.decode(code);
+  assert.ok(d.ok, code);
+  assert.deepEqual(d.warnings, [], `${label}: ${code}`);
+  assert.deepEqual(C.diff(d.profile, g.profile), [], `${code} does not round-trip`);
+  assert.ok(V.partRects(g.profile.primary, 0, 0, {}).length > 0, `invisible: ${code}`);
+  assert.ok(g.name && g.name.length > 2, label);
+  return code;
+}
+
+test('every recipe builds valid, visible, in-range crosshairs at every size', () => {
+  const r = rng(11);
+  for (const rc of G.RECIPES.filter(x => !x.preset)) {
+    for (const s of [0, 1, 2]) {
+      for (let i = 0; i < 60; i++) {
+        const p = C.defaultProfile();
+        const st = p.primary;
+        st.outer.show = false;
+        rc.build(st, s, { rand: r, int: (a, b) => a + Math.floor(r() * (b - a + 1)), pick: a => a[Math.floor(r() * a.length)], chance: x => r() < x });
+        const code = C.encode(p);
+        const d = C.decode(code);
+        assert.deepEqual(d.warnings, [], `${rc.id}/${s}: ${code}`);
+        assert.ok(G.analyze(st).visible, `${rc.id} invisible: ${code}`);
+      }
+    }
+  }
+});
+
+test('deal: 6 distinct, valid crosshairs at every dial position and filter', () => {
   const r = rng(42);
-  for (const style of G.STYLES.map(s => s.id)) {
-    for (const size of G.SIZES.map(s => s.id)) {
-      for (const color of ['any', 'custom', 0, 5, 7]) {
-        for (let i = 0; i < 40; i++) {
-          const g = G.generate({ style, size, color }, r);
-          const code = C.encode(g.profile);
-          const d = C.decode(code);
-          assert.ok(d.ok, code);
-          assert.deepEqual(d.warnings, [], `${style}/${size}/${color}: ${code}`);
-          assert.deepEqual(C.diff(d.profile, g.profile), [], `${code} does not round-trip`);
-          assert.ok(V.partRects(g.profile.primary, 0, 0, {}).length > 0, `invisible: ${code}`);
-          assert.ok(g.name && g.name.length > 3);
+  for (const mode of [0, 0.25, 0.5, 0.75, 1]) {
+    for (const size of ['any', 'small', 'large']) {
+      for (const color of ['any', 5, 'custom']) {
+        for (let k = 0; k < 4; k++) {
+          const hand = G.deal({ mode, size, color }, r);
+          assert.equal(hand.length, 6);
+          assert.equal(new Set(hand.map(h => h.analysis.hash)).size, 6, 'duplicate in hand');
+          hand.forEach(h => assertGood(h, `mode ${mode}`));
+          if (color === 5) hand.forEach(h => assert.equal(C.effectiveColor(h.profile.primary).hex, '00FFFF'));
         }
       }
     }
   }
 });
 
-test('style and colour options are honoured', () => {
+test('the dial works: practical hands are practical, interesting hands are interesting', () => {
   const r = rng(7);
-  for (let i = 0; i < 50; i++) {
-    const dot = G.generate({ style: 'dot' }, r).profile.primary;
-    assert.ok(dot.dot && !dot.inner.show && !dot.outer.show);
-    const box = G.generate({ style: 'box' }, r).profile.primary;
-    assert.ok(box.inner.thickness >= box.inner.length, 'box lines are at least as thick as long');
-    const red = G.generate({ color: 7 }, r).profile.primary;
-    assert.equal(C.effectiveColor(red).hex, 'FF0000');
-    const custom = G.generate({ color: 'custom' }, r).profile.primary;
-    assert.equal(C.effectiveColor(custom).custom, true);
-  }
+  const avg = (mode, key) => {
+    let s = 0, n = 0;
+    for (let i = 0; i < 25; i++) for (const h of G.deal({ mode }, r)) { s += h.analysis[key]; n++; }
+    return s / n;
+  };
+  const pp = avg(0, 'practical'), pi = avg(0, 'interest');
+  const ip = avg(1, 'practical'), ii = avg(1, 'interest');
+  assert.ok(pp >= 80, `practical mode avg practical score ${pp}`);
+  assert.ok(ii > pi + 20, `interesting mode should be clearly more interesting (${ii} vs ${pi})`);
+  assert.ok(ip >= 25, `interesting mode still usable (${ip})`);
+  // in practical mode the centre card is ranked-ready
+  for (let i = 0; i < 20; i++) assert.ok(G.deal({ mode: 0 }, r)[2].analysis.badges.includes('Ranked-ready'));
 });
 
-test('hollow boxes really close into a ring', () => {
+test('analysis: obvious cases score as expected', () => {
+  const st = code => C.decode(code).profile.primary;
+  const micro = G.analyze(st('0;P;c;5;h;0;f;0;0l;3;0o;2;0a;1;0f;0;1b;0'));
+  assert.ok(micro.practical >= 85 && micro.badges.includes('Ranked-ready'), JSON.stringify(micro));
+  const blob = G.analyze(st('0;P;c;7;h;0;d;1;z;6;0t;10;0l;10;0o;0;0a;1;0f;0;1b;0'));
+  assert.ok(blob.practical < 40, 'giant blob is not practical: ' + blob.practical);
+  const nested = G.analyze(st('0;P;h;0;f;0;0t;4;0l;1;0o;1;0a;1;0f;0;1t;8;1l;1;1o;3;1a;1;1m;0;1f;0'));
+  assert.equal(nested.holes, 2);
+  assert.ok(nested.interest >= 60 && nested.badges.includes('Fun'), JSON.stringify(nested));
+  const box = G.analyze(st('0;P;c;1;h;0;f;0;0t;6;0l;1;0o;2;0a;1;0f;0;1b;0'));
+  assert.equal(box.holes, 1); assert.equal(box.pieces, 1);
+  const paleNoOutline = G.analyze(st('0;P;h;0;f;0;0l;3;0o;2;0a;1;0f;0;1b;0'));
+  const paleOutlined = G.analyze(st('0;P;o;1;f;0;0l;3;0o;2;0a;1;0f;0;1b;0'));
+  assert.ok(paleOutlined.contrast > paleNoOutline.contrast);
+});
+
+test('locks: colour lock keeps the colour, shape lock keeps the character', () => {
   const r = rng(3);
-  let checked = 0;
-  for (let i = 0; i < 200 && checked < 20; i++) {
-    const g = G.generate({ style: 'box' }, r);
-    const l = g.profile.primary.inner;
-    if (l.thickness !== 2 * (l.offset + l.length)) continue;
-    const ext = l.offset + l.length;
-    const ras = V.raster(g.profile.primary, ext + 2);
-    const top = ras[2]; // first row of the ring
-    assert.equal(top.split('#').length - 1, 2 * ext, top);
-    checked++;
+  const ref = C.decode('0;P;c;8;u;FF5CF0FF;h;0;b;1;f;0;0t;6;0l;1;0o;2;0a;1;0f;0;1b;0').profile.primary;
+  for (const h of G.deal({ mode: 0.5, lockColor: ref }, r)) assert.equal(C.effectiveColor(h.profile.primary).hex, 'FF5CF0');
+  for (const h of G.deal({ mode: 0.5, lockShape: ref }, r)) {
+    assertGood(h, 'lockShape');
+    assert.equal(h.analysis.holes, 1, 'hollow box stays a hollow box');
   }
-  assert.ok(checked > 5);
 });
 
-test('preset rolls: exact, light and wild variations stay valid and visible', () => {
+test('preset rolls: exact, light and wild stay valid; exact first card is the preset', () => {
   const r = rng(99);
   const pool = G.presetPool();
   assert.ok(pool.length >= 30);
   assert.ok(pool.some(p => p.name === 'Tick Cross') && pool.some(p => p.name === 'Framed Box'));
   for (const variation of ['none', 'light', 'wild']) {
     for (const p of pool) {
-      for (let i = 0; i < 15; i++) {
-        const g = G.generate({ style: 'preset', preset: p.name, variation }, r);
-        const code = C.encode(g.profile);
-        const d = C.decode(code);
-        assert.deepEqual(d.warnings, [], `${p.name}/${variation}: ${code}`);
-        assert.ok(V.partRects(g.profile.primary, 0, 0, {}).length > 0, `invisible: ${code}`);
-        assert.equal(g.basedOn, p.name);
-        if (variation === 'none') assert.equal(code, p.code);
-      }
+      const hand = G.deal({ preset: p.name, variation, mode: 0.5 }, r);
+      hand.forEach(h => assertGood(h, `${p.name}/${variation}`));
+      if (variation === 'none') assert.equal(C.encode(hand[0].profile), p.code);
+      assert.equal(hand[0].basedOn, p.name);
     }
   }
 });
 
-test('"Surprise me" sometimes starts from a preset', () => {
-  const r = rng(5);
-  const based = Array.from({ length: 200 }, () => G.generate({}, r)).filter(g => g.basedOn).length;
-  assert.ok(based > 30 && based < 120, String(based));
+test('likes nudge recipe weights', () => {
+  const count = likes => { const r = rng(5); let n = 0; for (let i = 0; i < 40; i++) n += G.deal({ mode: 0.5, likes }, r).filter(h => h.recipe === 'nested').length; return n; };
+  assert.ok(count({ nested: 10 }) > count({}));
+});
+
+test('Advanced → Randomize compatibility (generate)', () => {
+  const r = rng(1);
+  for (let i = 0; i < 100; i++) assertGood(G.generate({}, r), 'generate');
+  assertGood(G.generate({ style: 'preset', preset: 'Tick Cross', variation: 'light' }, r), 'generate preset');
 });
